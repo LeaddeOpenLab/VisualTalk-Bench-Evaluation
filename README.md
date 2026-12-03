@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/6c06b846-7db4-4381-8afd-b8ed010598d4
 
 [Open video in browser](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4)
 
-A [Chinese mathematics demo](examples/README.md) from the paper project page is bundled in `examples/media/`. The supplied `examples/videos.json` points to this video and includes an illustrative question and standard answer. After installation, the preparation and `--dry-run` commands below work with it without model-service calls. Computing actual scores requires the runtime services and assets described below.
+The playable example above is a [Chinese mathematics demo](examples/README.md) from the paper project page is bundled in `examples/media/`. The supplied `examples/videos.json` points to this video and includes an illustrative question and standard answer. After installation, the preparation and `--dry-run` commands below work with it without model-service calls. Computing actual scores requires the runtime services and assets described below.
 
 ## Install and run
 
