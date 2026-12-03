@@ -18,7 +18,7 @@
 
 ## 自带测试样例
 
-https://github.com/user-attachments/assets/6c06b846-7db4-4381-8afd-b8ed010598d4
+https://github.com/user-attachments/assets/3697f659-1868-449d-b3f4-195e85a7e4dc
 
 [在浏览器中播放视频](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4)
 
