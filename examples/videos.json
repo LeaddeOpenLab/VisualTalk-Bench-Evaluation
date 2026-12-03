@@ -1,0 +1,15 @@
+{
+  "version": "visualbench_inputs_v1",
+  "stages": ["shared_content", "pointing", "avatar_quality", "lip_sync"],
+  "videos": [
+    {
+      "model_id": "example-model",
+      "source_id": "example-question",
+      "question_id": "q01",
+      "question": "What is 2 plus 3?",
+      "standard_answer": "2 plus 3 equals 5.",
+      "video": "../data/example.mp4"
+    }
+  ]
+}
+

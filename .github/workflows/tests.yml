@@ -1,0 +1,20 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -e '.[test]'
+      - run: python -m pytest -q
+      - run: python -m presentation_bench --help
+      - run: python -m presentation_bench.inputs --help
+      - run: python scripts/check_release.py
+
