@@ -18,6 +18,10 @@
 
 ## 自带测试样例
 
+https://github.com/user-attachments/assets/6c06b846-7db4-4381-8afd-b8ed010598d4
+
+[在浏览器中播放视频](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4)
+
 仓库已包含论文项目页中的[中文数学讲解视频“乘法分配律”](examples/README.md)（约 20 秒），以及对应的示例问题和人工编写的标准答案。`examples/videos.json` 已指向该视频；安装后可直接执行下方准备及 `--dry-run` 命令，无需调用模型服务。计算完整指标仍需配置运行依赖、模型服务和资源。这是流程测试样例，不是正式 benchmark 问答或已发布分数。
 
 ## 安装与运行

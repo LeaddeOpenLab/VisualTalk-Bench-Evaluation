@@ -1,9 +1,13 @@
 # Bundled video example
 
+https://github.com/user-attachments/assets/6c06b846-7db4-4381-8afd-b8ed010598d4
+
+[Open video in browser](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4)
+
 The included Chinese mathematics scene explains the distributive property. It is copied byte-for-byte from the [paper project page](https://leaddeopenlab.github.io/VisualTalk-Bench/#examples).
 
 - Sample: `edu_math_011_q01`, scene `scene-01`
-- Video: [edu_math_011_q01__scene-01.mp4](media/edu_math_011_q01__scene-01.mp4), 1280×720, approximately 19.9 seconds.
+- Video: [edu_math_011_q01__scene-01.mp4](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4), 1280×720, approximately 19.9 seconds.
 - [Manifest](videos.json): a demonstration question and manually written standard answer matching this scene, not an official benchmark question/answer release or a published score fixture.
 - Original: https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4
 - SHA-256: `784e64fa4b4e6268fd647aaedfc86a6f9f4205235e10f04d375f2245bca57f76`
