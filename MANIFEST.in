@@ -1,8 +1,10 @@
 include README.md README.zh-CN.md LICENSE .env.example
 recursive-include docs *.md *.json
-recursive-include examples *.json *.jsonl *.csv
+recursive-include examples *.md *.json *.jsonl *.csv
 recursive-include tests *.py
 recursive-include scripts *.py
 recursive-include patches *.patch *.md
 global-exclude __pycache__ *.py[cod]
 
+
+include examples/media/edu_math_011_q01__scene-01.mp4

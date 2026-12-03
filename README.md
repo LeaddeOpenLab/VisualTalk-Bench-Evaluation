@@ -16,6 +16,10 @@ Evaluate presentation videos using the supplied questions and standard answers. 
 
 The evaluator saves input records and file hashes, decodes video/audio, transcribes and aligns speech, calculates the metrics and summarizes the results. Facts are extracted from speech and frames before being checked against the standard answer. Valid explanations beyond the reference are accepted. Unknown judgments and execution failures retain their reasons and coverage. Each metric is reported separately.
 
+## Included demo video
+
+A [Chinese mathematics demo](examples/README.md) from the paper project page is bundled in `examples/media/`. The supplied `examples/videos.json` points to this video and includes an illustrative question and standard answer. After installation, the preparation and `--dry-run` commands below work with it without model-service calls. Computing actual scores requires the runtime services and assets described below.
+
 ## Install and run
 
 Linux, Python 3.10+, FFmpeg/ffprobe. See [runtime setup](docs/runtime.md) for services, credentials, alignment assets and SyncNet weights.

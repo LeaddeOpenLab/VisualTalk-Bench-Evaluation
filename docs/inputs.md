@@ -1,6 +1,6 @@
 # Inputs and outputs
 
-Public manifests have `version: "visualbench_inputs_v1"`, a nonempty `videos` array, and optional `stages`. See [the example](../examples/videos.json).
+Public manifests have `version: "visualbench_inputs_v1"`, a nonempty `videos` array, and optional `stages`. See [the bundled video example](../examples/README.md) and its [manifest](../examples/videos.json).
 
 | Required video field | Meaning |
 | --- | --- |

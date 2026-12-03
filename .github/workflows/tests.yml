@@ -18,3 +18,7 @@ jobs:
       - run: python -m presentation_bench.inputs --help
       - run: python scripts/check_release.py
 
+      - name: Validate bundled demo without model calls
+        run: |
+          visualbench-prepare examples/videos.json --output results/demo-inputs --judge-model demo-placeholder --judge-base-url http://127.0.0.1:8008/v1
+          visualbench-evaluate --config results/demo-inputs/config.json --output results/demo-evaluation --dry-run

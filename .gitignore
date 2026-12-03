@@ -23,3 +23,6 @@ results/
 *.pth
 *.safetensors
 
+
+# Bundled project-page demo
+!/examples/media/edu_math_011_q01__scene-01.mp4

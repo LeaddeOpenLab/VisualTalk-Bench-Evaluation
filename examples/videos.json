@@ -1,15 +1,20 @@
 {
   "version": "visualbench_inputs_v1",
-  "stages": ["shared_content", "pointing", "avatar_quality", "lip_sync"],
+  "stages": [
+    "shared_content",
+    "pointing",
+    "avatar_quality",
+    "lip_sync"
+  ],
   "videos": [
     {
-      "model_id": "example-model",
-      "source_id": "example-question",
+      "model_id": "reference-demo",
+      "source_id": "edu_math_011",
       "question_id": "q01",
-      "question": "What is 2 plus 3?",
-      "standard_answer": "2 plus 3 equals 5.",
-      "video": "../data/example.mp4"
+      "scene_id": "scene-01",
+      "question": "什么是乘法分配律？请说明公式、逆向应用，并以 5(2+3) 为例演示。",
+      "standard_answer": "乘法分配律为 a(b+c)=ab+ac，即括号外的数分别乘以括号内的每一项，再将乘积相加。逆向应用为 ab+ac=a(b+c)，称为提取公因数。例：5(2+3)=5×2+5×3=10+15=25。",
+      "video": "media/edu_math_011_q01__scene-01.mp4"
     }
   ]
 }
-

@@ -11,7 +11,7 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[1]
 TOP = {'README.md', 'README.zh-CN.md', 'LICENSE', 'pyproject.toml', 'MANIFEST.in', '.gitignore', '.env.example'}
 TREES = {'presentation_bench':{'.py'}, 'tests':{'.py'}, 'scripts':{'.py'},
-         'docs':{'.md', '.json'}, 'examples':{'.json', '.jsonl', '.csv'},
+         'docs':{'.md', '.json'}, 'examples':{'.md', '.json', '.jsonl', '.csv'},
          'patches':{'.patch', '.md'}, '.github/workflows':{'.yml'}}
 PATTERNS = {
     'private absolute path': re.compile(r'/(?:dh-nas(?:-dev)?|home)/[A-Za-z0-9_.-]+/'),
@@ -23,6 +23,7 @@ PATTERNS = {
 
 def sources():
     paths = [ROOT/name for name in TOP]
+    paths.append(ROOT/'examples/media/edu_math_011_q01__scene-01.mp4')
     for directory, suffixes in TREES.items():
         paths.extend(p for p in (ROOT/directory).rglob('*') if p.is_file()
                      and p.suffix in suffixes and '__pycache__' not in p.parts)
@@ -38,6 +39,8 @@ def check(paths):
             continue
         raw = path.read_bytes()
         hashes[relative] = hashlib.sha256(raw).hexdigest()
+        if relative == 'examples/media/edu_math_011_q01__scene-01.mp4':
+            continue
         text = raw.decode('utf-8')
         for label, pattern in PATTERNS.items():
             if pattern.search(text):
