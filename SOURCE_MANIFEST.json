@@ -134,10 +134,10 @@
     "tests/test_public_cli.py": "3e6a5b59a9dba02736b6e6151fb500913b4a2229ec8bbb146b8307d653ef7bf8",
     "tests/test_public_inputs.py": "9f59ddaba1b502845ca228dd587ebe4880e0845c0ce85f53c89cafb6d7b2e0d2",
     "tests/test_qwen_asr.py": "42cfd4bbfa23ad0d363126d60dcad8b80976851044ad6dec527e489011ff3ba0",
-    "tests/test_release_regressions.py": "6122e30f9910cd52ab89a7d7526b6f97fc970aa993a8ae2016bf039a70f60a58",
+    "tests/test_release_regressions.py": "50dfedfdaad93519084762c7adec9a75bd449cf5ccc4f4ef9d16484c22adb720",
     "tests/test_shared_content_batches.py": "91a219f941b3f2bf641c2dc3e289e7852d90bb9f300aab26f7bad84c85a94ad1",
     "tests/test_standard_answers.py": "4e784b78f6c60a8abaf5bebba042be82bbc64edb17e44ecaaa38a044d90ace7a",
-    "tests/test_task_workflow.py": "83c5379c49998bce63424ca74d03c75412cef507649cefb257680788d6f0e62e",
+    "tests/test_task_workflow.py": "89050dc3d23c51e9d4bf5da40fe3c693fa1df166a219cddda3011e65f9c253fb",
     "tests/test_vertex_judge.py": "290c699c52c8c3ea86f9f93b20a1461e45c312fc4c5cc15ddb499bbcdaa73536",
     "tests/test_visual_quality_v3.py": "cc2c21cb4f627232576e4555268d8e6da7fff91ab71f74c9f72a9407576021de"
   },

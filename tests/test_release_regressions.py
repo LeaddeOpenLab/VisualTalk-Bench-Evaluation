@@ -244,8 +244,14 @@ def test_09_10_non_square_rotation_and_actual_pose_metadata(tmp_path,monkeypatch
     subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=96x48:r=10:d=1',
                     '-c:v','libx264','-threads','1',str(video)],check=True)
     rotated=tmp_path/'rotated.mp4'
-    subprocess.run(['ffmpeg','-v','error','-i',str(video),'-c','copy','-metadata:s:v:0',
-                    f'rotate={rotation}',str(rotated)],check=True)
+    # New FFmpeg versions use an input display transform; older versions
+    # accept the legacy output metadata spelling.
+    help_text=subprocess.run(['ffmpeg','-hide_banner','-h','full'],capture_output=True,text=True,check=True).stdout
+    if '-display_rotation' in help_text:
+        command=['ffmpeg','-v','error','-display_rotation:v:0',str(rotation),'-i',str(video),'-c','copy',str(rotated)]
+    else:
+        command=['ffmpeg','-v','error','-i',str(video),'-c','copy','-metadata:s:v:0',f'rotate={rotation}',str(rotated)]
+    subprocess.run(command,check=True)
     info=media.probe(rotated)
     assert (info['height'],info['width'],3)==shape
     seen=[]

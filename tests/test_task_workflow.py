@@ -86,6 +86,8 @@ def test_scan_rejects_ambiguous_or_unmatched_mp4(suite, videos, kind):
         videos/'unknown/scene-01.mp4' if kind == 'unknown_case' else path.parent/'scene-99.mp4')
     extra.parent.mkdir(parents=True, exist_ok=True)
     extra.touch()
+    if kind == 'duplicate' and extra.samefile(path):
+        pytest.skip('case-insensitive filesystem cannot hold both .mp4 and .MP4 files')
     with pytest.raises(ValueError, match='duplicate|unmatched'):
         submission.scan_videos(suite, videos)
 
