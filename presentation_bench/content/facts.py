@@ -81,14 +81,17 @@ def review_facts(facts, passages, client, folder, observations, *, workers=4):
                                 'observation_status': record['status']})
         payload = {'claims': [{k: f[k] for k in ('id', 'text', 'modality')} for f in selected],
                    'references': references, 'context': context}
+        from presentation_bench.common.judge import CACHE_PROTOCOL, normalized_endpoint
+        from presentation_bench.common.qwen_asr import language
         identity = {'protocol': VERSION, 'prompt': PROMPT, 'payload': payload,
-                    'model': client.model, 'endpoint': client.endpoint}
+                    'model': client.model, 'endpoint': normalized_endpoint(client.endpoint),
+                    'cache_protocol':CACHE_PROTOCOL, 'language':language()}
         fingerprint = hashlib.sha256(json.dumps(identity, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
         path = Path(folder)/'fact_reviews'/VERSION/f'{modality}_{index:03d}_{fingerprint}.json'
         check = lambda value: validate_reviews(value, selected, allowed)
         if path.exists():
             previous = json.loads(path.read_text())
-            if previous['identity_sha256'] != fingerprint:
+            if previous['identity_sha256'] != fingerprint or previous.get('identity') != identity:
                 raise ValueError('fact review identity changed')
             if all(f['status'] != 'failed' for f in previous['facts']):
                 check({'reviews': [f['review'] for f in previous['facts']]})
@@ -106,7 +109,7 @@ def review_facts(facts, passages, client, folder, observations, *, workers=4):
                        'review': {'category': None, 'refs': [], 'reason': str(exc)}} for f in selected]
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix('.tmp')
-        write_json(temporary, {'identity_sha256': fingerprint, 'facts': result})
+        write_json(temporary, {'identity_sha256': fingerprint, 'identity':identity, 'facts': result})
         temporary.replace(path)
         return result
 

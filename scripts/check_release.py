@@ -9,10 +9,12 @@ import re
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TOP = {'README.md', 'README.zh-CN.md', 'LICENSE', 'pyproject.toml', 'MANIFEST.in', '.gitignore', '.env.example'}
+TOP = {'README.md', 'README.zh-CN.md', 'LICENSE', 'pyproject.toml', 'MANIFEST.in', '.gitignore', 'config.example.yaml'}
 TREES = {'presentation_bench':{'.py'}, 'tests':{'.py'}, 'scripts':{'.py'},
-         'docs':{'.md', '.json'}, 'examples':{'.md', '.json', '.jsonl', '.csv'},
-         'patches':{'.patch', '.md'}, '.github/workflows':{'.yml'}}
+         'docs':{'.md', '.json'}, 'examples':{'.json', '.jsonl', '.csv', '.yaml', '.md', '.pdf', '.png'},
+         'benchmark':{'.json', '.jsonl', '.yaml', '.md'},
+         'benchmark/v1/official-100/assets':{'.pdf', '.png'},
+         '.github/workflows':{'.yml'}}
 PATTERNS = {
     'private absolute path': re.compile(r'/(?:dh-nas(?:-dev)?|home)/[A-Za-z0-9_.-]+/'),
     'private key': re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
@@ -39,7 +41,7 @@ def check(paths):
             continue
         raw = path.read_bytes()
         hashes[relative] = hashlib.sha256(raw).hexdigest()
-        if relative == 'examples/media/edu_math_011_q01__scene-01.mp4':
+        if path.suffix in ('.pdf','.png','.mp4'):
             continue
         text = raw.decode('utf-8')
         for label, pattern in PATTERNS.items():
@@ -74,10 +76,29 @@ def check(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, help='new .tar.gz output path; runtime files are never included')
+    parser.add_argument('--write-manifest', action='store_true', help='explicitly generate/update SOURCE_MANIFEST.json; separate from validation/archive')
     args = parser.parse_args()
     try:
         paths = sources()
         manifest = check(paths)
+        manifest_path = ROOT/'SOURCE_MANIFEST.json'
+        if args.write_manifest:
+            if args.archive:
+                raise ValueError('--write-manifest and --archive are separate operations')
+            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True)+'\n')
+            print(json.dumps({'status':'manifest_written','files':len(paths)}))
+            return
+        if not manifest_path.is_file() or manifest_path.is_symlink():
+            raise ValueError('SOURCE_MANIFEST.json missing; explicitly run --write-manifest first')
+        expected = json.loads(manifest_path.read_text())
+        if expected.get('format') != manifest['format']:
+            raise ValueError('unsupported source manifest format')
+        before, actual = expected.get('files',{}), manifest['files']
+        differences = (['missing public file: '+p for p in sorted(before.keys()-actual.keys())]+
+                       ['unlisted public file: '+p for p in sorted(actual.keys()-before.keys())]+
+                       ['SHA-256 mismatch: '+p for p in sorted(actual.keys() & before.keys()) if actual[p]!=before[p]])
+        if differences:
+            raise ValueError('\n'.join(differences))
         if args.archive:
             if args.archive.exists():
                 raise ValueError('archive already exists; choose a new output filename')
@@ -91,7 +112,7 @@ def main():
                 for path in paths:
                     archive.add(path, arcname='visualbench-evaluation/'+path.relative_to(ROOT).as_posix(),
                                 recursive=False, filter=public_metadata)
-                data = (json.dumps(manifest, indent=2, sort_keys=True)+'\n').encode()
+                data = manifest_path.read_bytes()
                 info = tarfile.TarInfo('visualbench-evaluation/SOURCE_MANIFEST.json')
                 info.size = len(data)
                 info.mode = 0o644

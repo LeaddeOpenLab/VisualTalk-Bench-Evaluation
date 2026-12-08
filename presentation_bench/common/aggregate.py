@@ -36,15 +36,13 @@ def aggregate(reports):
                         ('protocol_version', 'prompt_sha256', 'window_seconds', 'sampling_hz', 'score_scope', 'reference_mode')))
                     if len(item['scopes']) > 1:
                         raise ValueError('cannot aggregate avatar visual quality across protocols/sampling')
-                if name == 'lip_sync_quality':
-                    item['scopes'].add((metric['details']['protocol_version'], metric['details']['rules_sha256']))
+                if name == 'jerk':
+                    d = metric['details']
+                    item['scopes'].add(digest({key:d.get(key) for key in
+                        ('protocol_version', 'fps', 'joints', 'joint_count', 'coordinate_system',
+                         'resampling', 'model_sha256', 'min_visibility')}))
                     if len(item['scopes']) > 1:
-                        raise ValueError('cannot aggregate lip sync across scoring rules')
-                    signature = metric['details'].get('measurement_signature')
-                    if signature:
-                        item.setdefault('sync_models', set()).add(signature)
-                        if len(item['sync_models']) > 1:
-                            raise ValueError('cannot aggregate lip sync across measurement models')
+                        raise ValueError('cannot aggregate Jerk across pose protocols/fps/coordinates')
             if metric['status']=='ok':
                 item['values'].append(metric['value'])
             else:

@@ -57,5 +57,16 @@ def load_reference(path, video_sha256):
     return passages, {'kind': KIND, 'version': value['version'], 'path': str(path.resolve()),
                       'sha256': digest(path), 'video_sha256': video_sha256,
                       'verification_protocol': VERSION,
+                      'question':value['question'], 'standard_answer':value['standard_answer'].strip(),
                       **{k:value[k] for k in ('source_id','question_id')}}
+
+
+def validate_question_answer(reference, question, seen):
+    key = (reference['source_id'], reference['question_id'])
+    if reference['question'].strip() != question.strip():
+        raise ValueError('config question differs from reference question: '+str(key))
+    content = (reference['question'].strip(), reference['standard_answer'].strip())
+    if key in seen and seen[key] != content:
+        raise ValueError('models must share the same question and standard answer: '+str(key))
+    seen[key] = content
 

@@ -4,29 +4,34 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "visualbench-evaluation"
-version = "0.2.0"
-description = "Evaluation of multimodal presentation videos"
+version = "0.4.1"
+description = "VisualTalk-Bench: evaluation code and official tasks for avatar-led explanation videos"
 readme = "README.md"
 license = {file = "LICENSE"}
 classifiers = ["License :: OSI Approved :: Apache Software License"]
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["PyYAML>=6"]
 
 [project.optional-dependencies]
 media = ["numpy>=1.24", "Pillow>=10", "opencv-python>=4.5", "scenedetect==0.6.7.1"]
 asr = ["funasr>=1.2,<2", "torch>=2", "torchaudio>=2", "numpy>=1.24"]
-lip-sync = ["torch>=2", "numpy>=1.24", "scipy>=1.10", "onnxruntime>=1.16", "python_speech_features>=0.6", "opencv-python>=4.5", "mediapipe>=0.10,<0.11"]
+pose = ["numpy>=1.24", "mediapipe==0.10.35"]
 test = ["pytest>=8", "numpy>=1.24", "Pillow>=10", "opencv-python>=4.5", "scenedetect==0.6.7.1"]
 
 [project.scripts]
-visualbench-evaluate = "presentation_bench.batch:main"
-visualbench-prepare = "presentation_bench.inputs:main"
+visualtalkbench = "presentation_bench.benchmark.cli:main"
 
 [tool.setuptools]
-license-files = ["LICENSE", "patches/SYNCNET_LICENSE.md"]
+license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 include = ["presentation_bench*"]
+
+[tool.setuptools.data-files]
+"share/visualtalkbench/benchmark/v1/official-100" = ["benchmark/v1/official-100/cases.jsonl", "benchmark/v1/official-100/oracles.jsonl", "benchmark/v1/official-100/manifest.json", "benchmark/v1/official-100/protocol.yaml"]
+"share/visualtalkbench/benchmark/v1/official-100/assets" = ["benchmark/v1/official-100/assets/*.pdf", "benchmark/v1/official-100/assets/*.png"]
+"share/visualtalkbench/examples/official-mini" = ["examples/official-mini/cases.jsonl", "examples/official-mini/oracles.jsonl", "examples/official-mini/manifest.json", "examples/official-mini/protocol.yaml"]
+"share/visualtalkbench/examples/official-mini/assets" = ["examples/official-mini/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

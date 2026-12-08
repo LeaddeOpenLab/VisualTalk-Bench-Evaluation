@@ -10,6 +10,4 @@ WORKSPACE = Path(os.environ.get("VISUALBENCH_WORKSPACE", Path.cwd())).expanduser
 MODELS = Path(os.environ.get("VISUALBENCH_MODELS", WORKSPACE / "models")).expanduser().resolve()
 CACHE = Path(os.environ.get("VISUALBENCH_CACHE", WORKSPACE / ".cache" / "visualbench")).expanduser().resolve()
 RESULTS = WORKSPACE / "results"
-MOUTH_PYTHON = Path(os.environ.get("VISUALBENCH_MOUTH_PYTHON", sys.executable)).expanduser().absolute()
-METRICS_PYTHON = Path(os.environ.get("VISUALBENCH_METRICS_PYTHON", sys.executable)).expanduser().absolute()
-SYNCNET = Path(os.environ.get("VISUALBENCH_SYNCNET", WORKSPACE / "third_party" / "syncnet")).expanduser().resolve()
+POSE_PYTHON = Path(os.environ.get("VISUALBENCH_POSE_PYTHON", sys.executable)).expanduser().absolute()

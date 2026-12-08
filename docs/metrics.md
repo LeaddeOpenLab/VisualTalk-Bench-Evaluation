@@ -1,6 +1,6 @@
 # Metrics
 
-The evaluator reports the following seven metrics:
+The evaluator groups its outputs into five evaluation dimensions. The following seven score fields are saved:
 
 | Configuration key | Result | Implementation |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ The evaluator reports the following seven metrics:
 | `shared_content` | `speech_visual_alignment` | `content/observation.py`, `content/evaluate.py` |
 | `pointing` | `pointing_accuracy_b`, `pointing_rate` | `pointing/evaluate.py`, `pointing/scoring.py`, `worker.py` |
 | `avatar_quality` | `avatar_visual_quality` | `visual/evaluate.py`, `visual/protocol.py` |
-| `lip_sync` | `lip_sync_quality` | `lip/scoring.py`, `lip/evaluate.py`, `lip/syncnet.py` |
+| `jerk` | `jerk` | `motion/scoring.py`, `motion/evaluate.py`, `motion/pose.py` |
 
 **Fact correctness:** independently scores visible and spoken claims. The latest protocol `explanation_fact_correctness_v1` labels claims as supported, valid extension, incorrect, or uncertain. Score = `100 × (supported + valid_extension) / (supported + valid_extension + incorrect)`. Uncertain judgments and execution failures are reported separately with coverage. Correct explanations extending the standard answer are accepted.
 
@@ -22,8 +22,10 @@ Default weights are hit = 1, near = 0.5, miss = 0. Accuracy = `100 × (hit + 0.5
 
 At 2 fps, each 5-second window scores 100 for no observed defect, 75 for one minor category, 50 for two or more minor categories, 25 for one major category, and 0 for two or more major categories. Major defects take precedence. Repeated instances of the same category count once. Fully unassessable windows have no score; video scores weight assessable windows by duration and retain missing-duration bounds.
 
-**Lip synchronization:** combines native-timeline SyncNet features, VAD speech regions, and MediaPipe mouth motion. The score is a confirmed-pass duration lower bound over speech; silence earns no credit, and unassessable speech is retained in bounds/coverage. The default thresholds are the parameters used by the VisualBench evaluation protocol; they are recorded alongside each result for reproducibility.
+**Jerk smoothness:** preserves the research implementation's `coverage_aware_jerk_v2` protocol. MediaPipe samples the shoulders, elbows and wrists (landmarks 11–16) at 15 fps by default. Coordinates are estimated image-space xyz; y is scaled by height/width so all axes use image-width units. Frames with any selected joint below visibility 0.5 are invalid.
 
-Default 5-second windows require at least 0.6 seconds of observed speech, SyncNet confidence ≥ 3, zero-offset distance ≤ 12, absolute offset ≤ 120 ms, and confirmed frozen-mouth fraction ≤ 0.2 (mouth-range threshold 0.005). SyncNet measurements remain valid when auxiliary mouth landmarks are unavailable. Score = `100 × confirmed_pass_speech_seconds / total_speech_seconds`; no speech scores 0. Full rules and their hash are saved with each result.
+For every consecutive four-frame window with all frames valid, compute `abs(p[t+3] - 3*p[t+2] + 3*p[t+1] - p[t]) * fps^3`. Jerk is the arithmetic mean over all valid windows, joints and xyz coordinates, in `image_width/s^3`; lower is smoother. This is the mean absolute coordinate derivative, not a Euclidean norm or a normalized 0–100 score.
 
-Batch reporting validates protocol compatibility and balances repeats, scenes, questions and sources. Every metric uses a 0–100 scale. Failed and unknown judgments are recorded with their status and coverage. Reports distinguish full-cohort values from observed partial means and show coverage, bounds and execution failures. Pointing accuracy specifically reports known segments, with unknown rate separate; pointing rate describes frequency rather than quality.
+Missing frames are never bridged. When any window is invalid, the full-video `value` is null and the local mean is retained as `details.observed_value`; `valid_windows`, `total_windows`, `window_coverage` and frame coverage are reported. No valid windows means no local value. Full-cohort aggregation uses only full-video values and checks fps, joints, coordinates, model hash and visibility threshold compatibility. Local values remain available in per-video JSON, CSV and HTML. A frozen pose also has zero Jerk; this measures smoothness, not motion naturalness.
+
+Batch reporting validates protocol compatibility and balances repeats, scenes, questions and sources. The six content, pointing and visual metrics use a 0–100 scale; Jerk retains its original physical-coordinate units and lower-is-smoother direction. Failed and unknown judgments are recorded with their status and coverage. Reports distinguish full-cohort values from observed partial means and show coverage, bounds and execution failures. Pointing accuracy specifically reports known segments, with unknown rate separate; pointing rate describes frequency rather than quality.

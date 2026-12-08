@@ -1,16 +1,23 @@
 import json
+import os
 import wave
 from pathlib import Path
 from presentation_bench.common.media import sha256
 from presentation_bench.common.data import write_json
-from presentation_bench.common.qwen_asr import VERSION, ALIGNMENT_BOUNDS, TIMING as CURRENT_TIMING, MODEL, configuration, recognize, sentence_rows
+from presentation_bench.common.qwen_asr import VERSION, ALIGNMENT_BOUNDS, TIMING as CURRENT_TIMING, MODEL, configuration, recognize, sentence_rows, alignment_identity
 
 
-def current_evidence(evidence):
+def current_evidence(evidence, model_path=None, language=None):
     asr = evidence.get('asr') or {}
+    model_path = model_path or os.environ.get('BENCH_ASR_MODEL_PATH')
+    try:
+        actual = alignment_identity(model_path)
+    except OSError:
+        return False
     return bool(evidence.get('transcript') and asr.get('protocol') == VERSION
                 and asr.get('model') == MODEL and asr.get('alignment_bounds') == ALIGNMENT_BOUNDS
-                and asr.get('language') == configuration()['language'] and asr.get('enable_itn') is False
+                and asr.get('language') == (language or configuration()['language']) and asr.get('enable_itn') is False
+                and asr.get('alignment_identity') == actual
                 and asr.get('audio_sha256') == evidence.get('audio_sha256')
                 and all(r.get('timing') == CURRENT_TIMING for r in evidence['transcript']))
 
@@ -35,6 +42,7 @@ def transcribe_context(evidence_path, model_path=None, device='cpu'):
         'device': device, 'audio_sha256': sha256(audio_path), 'protocol': VERSION,
         'segmentation': 'whole-audio recognition; full sentences; commas do not split factual claims',
         'alignment_bounds': ALIGNMENT_BOUNDS,
+        'alignment_identity': recognition['alignment_identity'],
         'timing_method': 'Qwen-ASR transcript with local forced-alignment timestamps',
         'raw_response': [response], 'recognition': recognition,
         'sample_rate': rate, 'sample_count': len(samples)}

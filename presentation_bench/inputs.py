@@ -31,6 +31,7 @@ def prepare(manifest, output, judge_model, judge_url, provider='local'):
         record = {'source_id': row['source_id'], 'question_id': row['question_id'], 'video_sha256': sha256(video)}
         reference_path = output/'references'/f'{len(videos):06d}.json'
         result = {'model_id':row['model_id'], 'source_id':row['source_id'], 'question_id':row['question_id'],
+                  'language':row.get('language',value.get('asr_language','zh')),
                   'repeat_id':row.get('repeat_id', 1), 'video':str(video), 'fact_reference':str(reference_path)}
         if row.get('reference'):
             raise ValueError('visual quality v3 is reference-free; remove reference')
@@ -44,7 +45,8 @@ def prepare(manifest, output, judge_model, judge_url, provider='local'):
             result['scene_id'] = row['scene_id']
         videos.append((result, record, entry, reference_path))
     cfg = {'version':'visualbench_batch_v1', 'fact_reference_kind':'standard_answer',
-           'cohort_scope':'selected_videos', 'stages':value.get('stages', ['shared_content', 'pointing', 'avatar_quality', 'lip_sync']),
+           'asr_language':value.get('asr_language','zh'),
+           'cohort_scope':'selected_videos', 'stages':value.get('stages', ['shared_content', 'pointing', 'avatar_quality', 'jerk']),
            'sources':[{'id':source, 'questions':[{'id':qid, 'text':q} for qid,q in questions.items()]}
                         for source,questions in documents.items()],
            'videos':[r[0] for r in videos],

@@ -67,7 +67,7 @@ def test_repeated_invalid_response_fails_without_a_score():
 def test_recorder_retries_invalid_json_once_with_original_evidence(tmp_path, monkeypatch, fixed):
     import io
     from types import SimpleNamespace
-    from presentation_bench.common.judge import Recorder
+    from presentation_bench.common.judge import Recorder, CACHE_PROTOCOL
     invalid='{"readable" false}'
     sent=[]
     def send(request, timeout):
@@ -96,15 +96,18 @@ def test_json_and_field_errors_share_the_same_retry_budget(scripted_judge):
 
 
 def test_recorder_reuses_only_identical_request_body(tmp_path,monkeypatch):
-    from presentation_bench.common.judge import Recorder
+    from presentation_bench.common.judge import Recorder, CACHE_PROTOCOL
     from presentation_bench.common.data import digest
     from presentation_bench.common.media import sha256
     cache=tmp_path/'cache';cache.mkdir()
     content=[{'type':'text','text':'actual evidence'}]
     body={'model':'test','temperature':0,'max_tokens':8192,'repetition_penalty':1.0,
           'messages':[{'role':'system','content':'schema'},{'role':'user','content':content}]}
-    fingerprint=digest(body); name='visual-'+fingerprint[:12]+'.json'
-    saved={'request_sha256':fingerprint,'response':response({'readable':False})}
+    identity={'protocol':CACHE_PROTOCOL,'endpoint':'http://127.0.0.1:8008/v1','model':'test',
+              'body_sha256':digest(body),'language':'zh'}
+    monkeypatch.setenv('BENCH_ASR_LANGUAGE','zh')
+    fingerprint=digest(identity); name='visual-'+fingerprint[:12]+'.json'
+    saved={'request_sha256':fingerprint,'identity':identity,'response':response({'readable':False})}
     (cache/name).write_text(json.dumps(saved))
     monkeypatch.setenv('BENCH_EXPERIMENT_REQUEST_CACHE',str(cache))
     def forbidden(*args,**kwargs): raise AssertionError('cache hit must not call network')

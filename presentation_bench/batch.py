@@ -17,7 +17,7 @@ from presentation_bench.common.media import sha256, probe
 from presentation_bench.common.data import result
 from presentation_bench.worker import STAGES, DEFAULT_STAGES
 from presentation_bench.common.qwen_asr import DEFAULT_ALIGNER, aligner_path
-from presentation_bench.runtime import WORKSPACE as ROOT, PACKAGE, METRICS_PYTHON, SYNCNET
+from presentation_bench.runtime import WORKSPACE as ROOT, PACKAGE, MODELS, POSE_PYTHON
 
 
 VERSION = 'visualbench_batch_v1'
@@ -38,7 +38,7 @@ def normalize_config(raw, base):
     if raw.get('version') != VERSION:
         raise ValueError('config version must be '+VERSION)
     allowed = {'version', 'sources', 'videos', 'stages', 'judge', 'avatar_judge', 'asr_model_path',
-               'asr_device', 'asr_language', 'python', 'lip_sync_python', 'pointing', 'lip_sync',
+               'asr_device', 'asr_language', 'python', 'pose', 'pointing',
                'timeout_seconds', 'content_judge', 'fact_reference_kind', 'cohort_scope'}
     if set(raw)-allowed:
         raise ValueError('unknown config fields: '+str(sorted(set(raw)-allowed)))
@@ -69,9 +69,11 @@ def normalize_config(raw, base):
     cases = set()
     for row in videos:
         allowed_row = {'model_id', 'source_id', 'question_id', 'repeat_id', 'scene_id', 'video',
-                       'fact_reference', 'evidence', 'generation_status', 'error'}
+                       'fact_reference', 'evidence', 'generation_status', 'error', 'language'}
         if set(row)-allowed_row:
             raise ValueError('unknown video fields: '+str(sorted(set(row)-allowed_row)))
+        if row.setdefault('language', cfg.get('asr_language','zh')) not in ('auto','zh','en'):
+            raise ValueError('video language must be auto, zh or en')
         if not isinstance(row.get('model_id'), str) or not row['model_id']:
             raise ValueError('model_id required for each video')
         if row.get('source_id') not in by_doc or row.get('question_id') not in {
@@ -127,35 +129,35 @@ def normalize_config(raw, base):
             endpoint = urlparse(judge['base_url'])
             if endpoint.scheme != 'https' or endpoint.hostname != 'aiplatform.googleapis.com':
                 raise ValueError('Gemini/key_file requires the official Vertex HTTPS endpoint')
-    for key, default in {'python':sys.executable, 'lip_sync_python':METRICS_PYTHON,
+    for key, default in {'python':sys.executable,
                          'asr_model_path':DEFAULT_ALIGNER}.items():
         cfg[key] = resolve(cfg.get(key, str(default)))
     cfg['asr_model_path'] = str(aligner_path(cfg['asr_model_path']))
     cfg.setdefault('asr_device', 'cpu')
-    if cfg.setdefault('asr_language', 'zh') not in ('zh', 'en'):
-        raise ValueError('asr_language must be zh or en')
+    if cfg.setdefault('asr_language', 'zh') not in ('auto', 'zh', 'en'):
+        raise ValueError('asr_language must be auto, zh or en')
     from presentation_bench.common.data import number
     number(cfg.setdefault('timeout_seconds', 7200), 'timeout_seconds', 1)
     pointing = cfg.setdefault('pointing', {})
     if set(pointing)-{'sampling_hz'}:
         raise ValueError('pointing supports sampling_hz only')
     number(pointing.setdefault('sampling_hz', 5.), 'pointing sampling_hz', .2, 25)
-    from presentation_bench.lip.scoring import DEFAULT_RULES, validate_rules
-    from presentation_bench.lip.evaluate import DEFAULT_FACE_MODEL, DEFAULT_MOUTH_PYTHON, DEFAULT_VAD_MODEL
-    settings = cfg.setdefault('lip_sync', {})
-    for key, default in {'repo':SYNCNET, 'mouth_python':DEFAULT_MOUTH_PYTHON,
-                         'face_model':DEFAULT_FACE_MODEL, 'vad_model':DEFAULT_VAD_MODEL}.items():
-        settings[key] = resolve(settings.get(key, str(default)))
-    rules = settings.get('rules', copy.deepcopy(DEFAULT_RULES))
-    settings['rules'] = validate_rules(load(resolve(rules)) if isinstance(rules, str) else rules)
-    settings.setdefault('device', 'cuda:0')
+    settings = cfg.setdefault('pose', {})
+    if set(settings)-{'python', 'model_path', 'fps', 'min_visibility'}:
+        raise ValueError('pose supports python, model_path, fps and min_visibility')
+    settings['python'] = resolve(settings.get('python', str(POSE_PYTHON)))
+    settings['model_path'] = resolve(settings.get('model_path', str(MODELS/'pose_landmarker_lite.task')))
+    number(settings.setdefault('fps', 15.), 'pose fps', .000001, 60)
+    number(settings.setdefault('min_visibility', .5), 'pose min_visibility', 0, 1)
     return cfg
 
 
 def prepare(cfg):
     """Bind each submitted video to its question and frozen standard answer."""
-    from presentation_bench.content.references import load_reference
-    files, samples = {}, {}
+    from presentation_bench.content.references import load_reference, validate_question_answer
+    from presentation_bench.common.assets import model_assets
+    from presentation_bench.common.asr import current_evidence
+    files, samples, answers = {}, {}, {}
     def pin(path):
         files[str(path)] = sha256(path)
     questions = {d['id']: {q['id']:q['text'] for q in d['questions']} for d in cfg['sources']}
@@ -168,32 +170,37 @@ def prepare(cfg):
         passages, reference = load_reference(row['fact_reference'], files[row['video']])
         if (reference['source_id'], reference['question_id']) != (row['source_id'], row['question_id']):
             raise ValueError('standard answer belongs to a different source/question')
+        validate_question_answer(reference, questions[row['source_id']][row['question_id']], answers)
         if row.get('evidence'):
             pin(row['evidence'])
             evidence = load(row['evidence']); base = Path(row['evidence']).parent
+            if set(cfg['stages']) & {'shared_content','pointing'} and not current_evidence(
+                    evidence, cfg['asr_model_path'], row.get('language',cfg['asr_language'])):
+                raise ValueError('supplied evidence ASR/alignment model identity changed or missing; prepare fresh evidence in a new run directory')
             pin(base/evidence['audio'])
             for frame in evidence['frames']: pin(base/frame['path'])
-        samples[row['id']] = {'schema_version':'1.0', 'id':row['id'],
+        samples[row['id']] = {'schema_version':'1.0', 'id':row['id'], 'language':row.get('language',cfg['asr_language']),
             'input': {'source_passages':passages, 'fact_reference':reference,
                       'question':questions[row['source_id']][row['question_id']]},
             'output': {'video':row['video']}, 'observations': {},
             'provenance': {'video_sha256':files[row['video']], **{k:row[k] for k in
                 ('model_id','source_id','question_id','repeat_id','scene_id') if k in row}}}
     for path in sorted(PACKAGE.rglob('*.py')): pin(path)
-    return {'version':VERSION, 'config':cfg, 'files':files}, samples
+    assets = model_assets(cfg, cfg['stages']) if samples else {}
+    return {'version':VERSION, 'config':cfg, 'files':files, 'model_assets':assets}, samples
 
 
 class MetricSlots:
     """Batch-wide resource limits, shared by all video coordinators."""
     def __init__(self, cfg):
-        self.groups = {'pointing':'judge', 'media':'media', 'avatar_quality':'avatar', 'lip_sync':'gpu'}
+        self.groups = {'pointing':'judge', 'media':'media', 'avatar_quality':'avatar', 'jerk':'pose'}
         self.groups['shared_content'] = 'content'
         if cfg.get('content_judge', {}).get('base_url') == cfg['judge']['base_url']:
             self.groups['shared_content'] = 'judge'
         if cfg['avatar_judge']['base_url'] == cfg['judge']['base_url']:
             self.groups['avatar_quality'] = 'judge'
         self.slots = {name: BoundedSemaphore(count) for name, count in
-                      {'judge': 2, 'avatar': 2, 'gpu': 1, 'media': 1, 'content': 2, 'other': 2}.items()}
+                      {'judge': 2, 'avatar': 2, 'pose': 1, 'media': 1, 'content': 2, 'other': 2}.items()}
 
     @contextmanager
     def hold(self, stage):
@@ -210,7 +217,9 @@ class MetricSlots:
 def evaluate_video(row, cfg, out, execute=execute_batch_step, *, slots=None):
     report = {k: row[k] for k in ('id', 'model_id', 'source_id', 'question_id', 'repeat_id', 'generation_status')}
     if row.get('scene_id'): report['scene_id'] = row['scene_id']
-    report.update(video=row.get('video'), metrics={}, stages={})
+    effective_language = row.get('language',cfg.get('asr_language','zh'))
+    cfg = {**cfg,'asr_language':effective_language}
+    report.update(video=row.get('video'), language=effective_language, metrics={}, stages={})
     folder = out/'videos'/row['id']; folder.mkdir(parents=True, exist_ok=True)
     sample_path = out/'inputs'/row['id']/'sample.json'
     slots = slots or MetricSlots(cfg)
@@ -218,12 +227,14 @@ def evaluate_video(row, cfg, out, execute=execute_batch_step, *, slots=None):
     def step(stage, stage_evidence):
         payload = {'stage': stage, 'settings': cfg, 'sample': str(sample_path), 'evidence': stage_evidence,
                    }
-        python = cfg['lip_sync_python'] if stage == 'lip_sync' else cfg['python']
+        python = cfg['pose']['python'] if stage == 'jerk' else cfg['python']
         with slots.hold(stage):
             print(f'[{row["model_id"]} / {row["source_id"]} / {row["question_id"]}] {stage}', flush=True)
             value, cached = execute(folder/stage, 'video_batch', payload, cfg['timeout_seconds'], python)
         state = {'status': 'complete', 'cached': cached, 'report': value.get('report'),
                  'mode': value.get('mode', 'online')}
+        if value.get('retryable_failure'):
+            state.update(status='failed',reason='partial evaluation contains request failures; resume retries this stage')
         return value, state
 
     needs_media = set(cfg['stages']) & {'shared_content', 'pointing'} if row['generation_status'] == 'complete' else set()
@@ -251,7 +262,8 @@ def evaluate_video(row, cfg, out, execute=execute_batch_step, *, slots=None):
             status = 'missing_input' if isinstance(exc, MissingInput) else 'failed'
             state = {'status': status, 'reason': str(exc)}
             metrics = {name: result(reason=str(exc),
-                unit='score_0_to_100',
+                unit='image_width/s^3' if name=='jerk' else 'score_0_to_100',
+                direction='lower' if name=='jerk' else 'higher',
                 details={'execution_status': status, **({'role':'supplementary','score_scope':'known_segments'} if name=='pointing_rate' else {})}) for name in STAGES[stage]}
         return state, metrics
 
@@ -277,7 +289,7 @@ class MissingInput(ValueError):
     pass
 
 
-def run(cfg, output, *, workers=1, resume=False, dry_run=False):
+def run(cfg, output, *, workers=1, resume=False, dry_run=False, execute=None):
     STOP.clear()
     snapshot, samples = prepare(cfg)
     if dry_run:
@@ -300,7 +312,8 @@ def run(cfg, output, *, workers=1, resume=False, dry_run=False):
         try:
             slots = MetricSlots(cfg)
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                jobs = [pool.submit(evaluate_video, row, cfg, out, slots=slots) for row in cfg['videos']]
+                options={'execute':execute} if execute is not None else {}
+                jobs = [pool.submit(evaluate_video, row, cfg, out, slots=slots, **options) for row in cfg['videos']]
                 for job in as_completed(jobs):
                     reports.append(job.result())
                     save(out/'run_status.json', {'status': 'running', 'completed_videos': len(reports), 'total_videos': len(jobs)})

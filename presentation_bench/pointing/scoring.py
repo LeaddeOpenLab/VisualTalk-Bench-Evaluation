@@ -8,7 +8,7 @@ from presentation_bench.common.data import write_json
 from presentation_bench.common.judge import validated_request
 
 
-VERSION = 'highlighted_sequence_pointing_v5_unindicated_separate'
+VERSION = 'highlighted_sequence_pointing_v6_chunk_evidence'
 
 
 WEIGHTS = {'hit': 1., 'near': .5, 'miss': 0.}
@@ -48,7 +48,7 @@ def validate_evidence(value, frames):
 
 def confirmed_status(rows):
     relations={r['relation'] for r in rows}
-    if relations & {'on_target','adjacent_blank'} and 'wrong_object' in relations:return 'unknown'
+    if relations & {'on_target','adjacent_blank'} and relations & {'wrong_object','far'}:return 'unknown'
     if 'on_target' in relations:return 'hit'
     if 'adjacent_blank' in relations:return 'near'
     # Rejected positive evidence cannot establish absence over the whole clip.
@@ -57,8 +57,30 @@ def confirmed_status(rows):
 
 def verify_positive(client, observed, frames, base, targets, out):
     from presentation_bench.pointing.images import data_url
-    ids={e['frame_id'] for e in observed['evidence']}
-    pairs=[(f,t) for f,t in zip(frames,targets) if f['id'] in ids and t['status']=='located'][:5]
+    available={f['id']:(f,t) for f,t in zip(frames,targets) if t['status']=='located'}
+    # Reserve evidence by judgment category first, then by chunk. Chronological
+    # truncation can otherwise discard the only positive frame of a long unit.
+    groups={}
+    for e in observed['evidence']:
+        if e['frame_id'] in available:
+            key=(e.get('chunk_status',observed['status']),e.get('chunk_index',0))
+            groups.setdefault(key,[]).append(e['frame_id'])
+    priority={'hit':0,'near':1,'miss':2,'unknown':3,'not_pointing':4}
+    keys=sorted(groups,key=lambda k:(priority[k[0]],k[1]))
+    selected=[]
+    # First represent each state, including contradictory evidence if present.
+    for status in priority:
+        key=next((k for k in keys if k[0]==status),None)
+        if key is not None:selected.append(groups[key].pop(0))
+    while len(selected)<5 and any(groups.values()):
+        for key in keys:
+            if groups[key] and len(selected)<5:
+                fid=groups[key].pop(0)
+                if fid not in selected:selected.append(fid)
+    pairs=sorted((available[fid] for fid in selected),key=lambda p:p[0]['time'])
+    if not any(e['frame_id'] in selected and e.get('chunk_status',observed['status']) in ('hit','near')
+               for e in observed['evidence']):
+        return {**observed,'status':'unknown','reason':'正向批次没有可复核的目标框证据'}
     if not pairs:return {**observed,'status':'unknown','reason':'正向判断没有可复核的目标框证据'}
     content=[]
     for f,target in pairs:
@@ -75,7 +97,9 @@ def verify_positive(client, observed, frames, base, targets, out):
     return {**observed,'provisional_status':observed['status'],'provisional_reason':observed['reason'],
             'status':status,'reason':'逐帧证据复核：'+'；'.join(r['observation'] for r in rows),
             'gesture_presence':gesture_presence(status,[r['gesture'] for r in rows]),
-            'evidence':[{k:r[k] for k in ('frame_id','time','observation','relation')} for r in rows],
+            'provisional_evidence':observed['evidence'],
+            'evidence':[{**next((e for e in observed['evidence'] if e['frame_id']==r['frame_id']),{}),
+                         **{k:r[k] for k in ('frame_id','time','observation','relation')}} for r in rows],
             'evidence_check':rows}
 
 
@@ -152,6 +176,9 @@ def sampling_info(manifest):
 
 def combine_chunks(chunks):
     """Keep the speech segment as one unit despite the image-count limit."""
+    chunks=[{**c,'evidence':[{**e,'chunk_index':c.get('chunk_index',i),
+                            'chunk_status':c['status']} for e in c['evidence']]}
+            for i,c in enumerate(chunks)]
     if len(chunks) == 1:
         row = {k: chunks[0][k] for k in ('status', 'reason', 'observed_gestures', 'evidence')}
         return {**row,'gesture_presence':gesture_presence(row['status'],row['observed_gestures'])}

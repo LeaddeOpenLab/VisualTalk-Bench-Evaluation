@@ -1,3 +1,3 @@
-"""VisualBench: content, pointing, visual quality, and lip synchronization."""
+"""VisualBench: content, pointing, visual quality, and Jerk motion smoothness."""
 
 

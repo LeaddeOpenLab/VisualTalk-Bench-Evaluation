@@ -1,0 +1,63 @@
+{
+  "version": "visualtalkbench_protocol_v1",
+  "dimensions": {
+    "Content Factuality": [
+      "visual_fact_accuracy",
+      "speech_fact_accuracy"
+    ],
+    "Speech–Visual Consistency": [
+      "speech_visual_alignment"
+    ],
+    "Avatar–Content Pointing": [
+      "pointing_accuracy_b",
+      "pointing_rate"
+    ],
+    "Visual Quality": [
+      "avatar_visual_quality"
+    ],
+    "Motion Smoothness": [
+      "jerk"
+    ]
+  },
+  "stages": [
+    "shared_content",
+    "pointing",
+    "avatar_quality",
+    "jerk"
+  ],
+  "versions": {
+    "facts": "explanation_fact_correctness_v1",
+    "content": "scene_standard_answer_2fps_v2_speech_without_frames",
+    "pointing": "full_video_speech_pointing_v15_cut_and_chunk_evidence",
+    "visual": "full_frame_visual_quality_v3",
+    "jerk": "coverage_aware_jerk_v2",
+    "asr": "qwen3_asr_flash_fa_bilingual_v2"
+  },
+  "fact_formula": "100 * (supported + valid_extension) / (supported + valid_extension + incorrect)",
+  "pointing_weights": {
+    "hit": 1.0,
+    "near": 0.5,
+    "miss": 0.0
+  },
+  "speech_visual_formula": "100 * sum(valid grades) / (2 * valid applicable utterances)",
+  "jerk": {
+    "unit": "image_width/s^3",
+    "direction": "lower",
+    "fps": 15.0,
+    "min_visibility": 0.5,
+    "mediapipe_version": "0.10.35",
+    "missing_windows": "full value null; observed_value separate"
+  },
+  "sampling": {
+    "content_fps": 2,
+    "pointing_hz": 5.0,
+    "visual_fps": 2,
+    "visual_window_seconds": 5
+  },
+  "aggregation": "repeat -> scene -> question -> source, equal weights at each level",
+  "unknown_policy": "exclude unknown from valid judgments; preserve coverage; never zero-fill",
+  "pointing_scope": "known_segments",
+  "pointing_rate_role": "supplementary",
+  "content_factuality": "speech and visual reported separately; no blended score",
+  "asr_language_default": "auto"
+}

@@ -17,9 +17,7 @@ from presentation_bench.pointing import scenes as pointing_scene
 from presentation_bench.pointing import grounding as pointing_grounding
 from presentation_bench.common.qwen_asr import DEFAULT_ALIGNER
 from presentation_bench.common.asr import current_evidence
-
-
-VERSION = 'full_video_speech_pointing_v14_numeric_catalog_formats'
+from presentation_bench.pointing import VERSION
 
 
 DEFAULT_ASR_MODEL = DEFAULT_ALIGNER
@@ -40,16 +38,18 @@ def prepare_media(video, out, hz, evidence_path, asr_model):
         info = probe(video)
         evidence = extract(video,path.parent,1/hz,math.ceil(info['duration']*hz)+3,
                            True,info['width'],True)
-    if not current_evidence(evidence):
+    if not current_evidence(evidence,asr_model):
         if evidence_path:
             prior = json.loads(Path(evidence_path).read_text())
             if prior['video_sha256']!=evidence['video_sha256'] or prior['audio_sha256']!=evidence['audio_sha256']:
                 raise ValueError('ASR cache must belong to the same video and decoded audio')
             if sha256(Path(evidence_path).parent/prior['audio'])!=prior['audio_sha256']:
                 raise ValueError('cached ASR audio changed')
+            if not current_evidence(prior,asr_model):
+                raise ValueError('supplied evidence alignment identity changed; use fresh evidence in a new run directory')
             evidence.update(transcript=prior.get('transcript',[]),asr=prior.get('asr'))
             write_json(path,evidence)
-        if not current_evidence(evidence):
+        if not current_evidence(evidence,asr_model):
             from presentation_bench.common.asr import transcribe_utterances
             evidence = transcribe_utterances(path,asr_model)
     fps = float(Fraction(evidence['media']['fps']))
@@ -71,7 +71,9 @@ def segment_frames(segment, frames):
 
 
 def run(video, output, model='Qwen/Qwen3-VL-8B-Instruct', base_url='http://127.0.0.1:8008/v1',
-        sampling_hz=5., evidence_path=None, asr_model=DEFAULT_ASR_MODEL, resume=False):
+        sampling_hz=5., evidence_path=None, asr_model=None, resume=False):
+    from presentation_bench.common.qwen_asr import aligner_path
+    asr_model=aligner_path(asr_model)
     if not math.isfinite(sampling_hz) or sampling_hz<=0:
         raise ValueError('positive sampling frequency required')
     out = Path(output).resolve()
@@ -85,6 +87,9 @@ def run(video, output, model='Qwen/Qwen3-VL-8B-Instruct', base_url='http://127.0
               'target_binding':pointing_binding.VERSION}
     config['target_grounding'] = pointing_grounding.VERSION
     config['speech_segmentation'] = pointing_video_speech.VERSION
+    from presentation_bench.common.qwen_asr import alignment_identity, language
+    config.update(language=language(),alignment_identity=alignment_identity(asr_model),
+                  scoring_version=B_VERSION)
     if (out/'config.json').exists() and json.loads((out/'config.json').read_text())!=config:
         raise ValueError('resume requires identical video, models and sampling settings')
     write_json(out/'config.json',config)

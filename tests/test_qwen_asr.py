@@ -65,7 +65,7 @@ def test_language_separates_audio_cache_and_evidence(monkeypatch, tmp_path):
     monkeypatch.setenv('BENCH_ASR_LANGUAGE', 'zh')
     first = asr.transcribe_pcm(pcm)
     evidence = {'audio_sha256': 'abc', 'transcript': [{'timing': asr.TIMING}],
-                'asr': {**asr.configuration(), 'audio_sha256': 'abc', 'protocol': asr.VERSION,
+                'asr': {**asr.configuration(), 'alignment_identity':asr.alignment_identity(), 'audio_sha256': 'abc', 'protocol': asr.VERSION,
                         'alignment_bounds': asr.ALIGNMENT_BOUNDS}}
     assert current_evidence(evidence)
     monkeypatch.setenv('BENCH_ASR_LANGUAGE', 'en')
@@ -136,7 +136,7 @@ def test_alignment_preserves_numbers_and_rejects_missing_tokens_or_bad_times():
 
 def test_new_evidence_gate_rejects_legacy_asr_and_different_audio():
     evidence = {'audio_sha256': 'abc', 'transcript': [{'timing': asr.TIMING}],
-                'asr': {**asr.configuration(), 'audio_sha256': 'abc', 'protocol': asr.VERSION,
+                'asr': {**asr.configuration(), 'alignment_identity':asr.alignment_identity(), 'audio_sha256': 'abc', 'protocol': asr.VERSION,
                         'alignment_bounds': asr.ALIGNMENT_BOUNDS}}
     assert current_evidence(evidence)
     evidence['asr']['model'] = 'SenseVoiceSmall'

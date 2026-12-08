@@ -21,7 +21,14 @@ def execute_step(directory, stage, payload, timeout, python=None, *, cancel_even
     """Immutable attempts, hashed successful outputs, no cache from failed steps."""
     directory = Path(directory); directory.mkdir(parents=True, exist_ok=True)
     state_path = directory/'state.json'
-    fingerprint = digest(payload)
+    from presentation_bench.common.assets import model_assets
+    assets = model_assets(payload.get('settings',{}), [payload.get('stage')])
+    if 'alignment' in assets and payload.get('evidence'):
+        from presentation_bench.common.asr import current_evidence
+        settings=payload['settings']
+        if not current_evidence(load(payload['evidence']),settings.get('asr_model_path'),settings.get('asr_language','zh')):
+            raise ValueError('supplied evidence alignment identity changed; use fresh evidence in a new run directory')
+    fingerprint = digest({'payload':payload, 'model_assets':assets, 'execution_protocol':'immutable_assets_v2'})
     if state_path.exists():
         state = load(state_path)
         if state['fingerprint'] != fingerprint:
@@ -35,7 +42,7 @@ def execute_step(directory, stage, payload, timeout, python=None, *, cancel_even
     attempt = directory/f'attempt-{len(list(directory.glob("attempt-*")))+1:04d}'
     attempt.mkdir()
     save(attempt/'payload.json', payload)
-    state = {'fingerprint': fingerprint, 'attempt': attempt.name, 'status':'running'}
+    state = {'fingerprint': fingerprint, 'model_assets':assets, 'attempt': attempt.name, 'status':'running'}
     save(state_path, state)
     try:
         if cancel_event is not None and cancel_event.is_set():
@@ -64,9 +71,12 @@ def execute_step(directory, stage, payload, timeout, python=None, *, cancel_even
                 raise
         if code:
             raise RuntimeError(f'{stage} exited {code}; see {attempt / "worker.log"}')
+        if model_assets(payload.get('settings',{}), [payload.get('stage')]) != assets:
+            raise ValueError('model assets changed during execution; use a new experiment output')
         value = load(attempt/'result.json')
-        state.update(status='complete', files={str(p.relative_to(attempt)):sha256(p)
+        state.update(status='failed' if value.get('retryable_failure') else 'complete', files={str(p.relative_to(attempt)):sha256(p)
                      for p in sorted(attempt.rglob('*')) if p.is_file()})
+        if value.get('retryable_failure'):state['error']='retryable request failures in partial result'
         save(state_path, state)
         return value, False
     except BaseException as exc:

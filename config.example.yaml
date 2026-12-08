@@ -1,0 +1,40 @@
+# Copy this file to config.yaml, then fill in your API credentials and model paths.
+# config.yaml stays local and is excluded from Git and source releases.
+
+# Audio transcription service and local timestamp alignment model.
+asr:
+  api_key: "YOUR_ASR_API_KEY"
+  model_path: "models/speech_timestamp_prediction-v1-16k-offline"
+  language: auto
+  device: cpu
+
+# Multimodal judge; reused for content, pointing and visual quality by default.
+judge:
+  name: "YOUR_MULTIMODAL_MODEL_ID"
+  base_url: "https://YOUR_PROVIDER/v1"
+  api_key: "YOUR_JUDGE_API_KEY"
+
+# Optional: use separate providers/models for individual stages.
+# avatar_judge:
+#   name: "YOUR_QUALITY_MODEL_ID"
+#   base_url: "https://YOUR_PROVIDER/v1"
+#   api_key: "YOUR_QUALITY_API_KEY"
+# content_judge:
+#   provider: local
+#   name: "YOUR_CONTENT_MODEL_ID"
+#   base_url: "https://YOUR_PROVIDER/v1"
+#   api_key: "YOUR_CONTENT_API_KEY"
+
+pose:
+  model_path: "models/pose_landmarker_lite.task"
+  fps: 15
+  min_visibility: 0.5
+
+pointing:
+  sampling_hz: 5
+
+runtime:
+  workers: 1
+  timeout_seconds: 7200
+  # Automatically retry failed stages within one evaluate command (0 disables).
+  stage_retries: 3

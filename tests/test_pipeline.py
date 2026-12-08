@@ -34,14 +34,13 @@ def prepare_case(tmp_path, monkeypatch, stages=None):
 
 def metrics(stage):
     details = {'completion_rate':1}
-    if stage == 'lip_sync': details.update(protocol_version='lip_sync_pass_rate_v1', rules_sha256='rules')
     return {name:result(75., n=1, unit='score_0_to_100', details=dict(details))
             for name in worker.STAGES[stage]}
 
 
 def test_only_current_stages_and_standard_answers_are_accepted(tmp_path, monkeypatch):
     cfg = prepare_case(tmp_path, monkeypatch)
-    assert cfg['stages'] == ['shared_content','pointing','avatar_quality','lip_sync']
+    assert cfg['stages'] == ['shared_content','pointing','avatar_quality','jerk']
     snapshot, samples = batch.prepare(cfg)
     sample = next(iter(samples.values()))
     assert sample['input']['fact_reference']['kind'] == 'standard_answer'
@@ -49,7 +48,7 @@ def test_only_current_stages_and_standard_answers_are_accepted(tmp_path, monkeyp
     assert any('/content/facts.py' in path for path in snapshot['files'])
     source = tmp_path/'videos.json'
     raw = load(source)
-    for stage in ('facts','speech_visual','qa','jerk','rtf','gesture'):
+    for stage in ('facts','speech_visual','qa','lip_sync','rtf','gesture'):
         save(source, {**raw,'stages':[stage]})
         with pytest.raises(ValueError, match='supported stages'):
             inputs.prepare(source, tmp_path/('bad-'+stage), 'judge', 'http://localhost/v1')
@@ -89,7 +88,7 @@ def test_four_stages_complete_and_reports_link_to_evidence(tmp_path, monkeypatch
     assert (out/'model_scores.csv').is_file()
 
 
-def test_media_failure_isolated_from_visual_and_lip(tmp_path, monkeypatch):
+def test_media_failure_isolated_from_visual_and_jerk(tmp_path, monkeypatch):
     cfg = prepare_case(tmp_path, monkeypatch)
     calls = []
     def execute(directory, kind, payload, timeout, python):
@@ -97,24 +96,24 @@ def test_media_failure_isolated_from_visual_and_lip(tmp_path, monkeypatch):
         if stage == 'media': raise RuntimeError('ASR unavailable')
         return {'metrics':metrics(stage)}, False
     report = batch.evaluate_video(cfg['videos'][0],cfg,tmp_path/'out',execute)
-    assert set(calls) == {'media','avatar_quality','lip_sync'}
+    assert set(calls) == {'media','avatar_quality','jerk'}
     assert report['stages']['shared_content']['status'] == 'failed'
     assert report['metrics']['pointing_accuracy_b']['value'] is None
     assert report['metrics']['pointing_accuracy_b']['unit'] == 'score_0_to_100'
     assert report['metrics']['avatar_visual_quality']['value'] == 75
-    assert report['metrics']['lip_sync_quality']['value'] == 75
+    assert report['metrics']['jerk']['value'] == 75
 
 
 def test_independent_stages_overlap_and_failure_does_not_erase_success(tmp_path, monkeypatch):
-    cfg = prepare_case(tmp_path, monkeypatch, ['avatar_quality','lip_sync'])
+    cfg = prepare_case(tmp_path, monkeypatch, ['avatar_quality','jerk'])
     barrier = Barrier(2)
     def execute(directory, kind, payload, timeout, python):
         barrier.wait(timeout=5)
-        if payload['stage'] == 'lip_sync': raise RuntimeError('GPU failed')
+        if payload['stage'] == 'jerk': raise RuntimeError('GPU failed')
         return {'metrics':metrics(payload['stage'])}, False
     report = batch.evaluate_video(cfg['videos'][0],cfg,tmp_path/'out',execute)
     assert report['stages']['avatar_quality']['status'] == 'complete'
-    assert report['stages']['lip_sync']['status'] == 'failed'
+    assert report['stages']['jerk']['status'] == 'failed'
 
 
 def test_absent_video_retains_denominator_and_never_calls_models(tmp_path, monkeypatch):
@@ -155,7 +154,7 @@ def test_real_worker_subprocess_and_resume_from_another_directory(tmp_path, monk
                     '-c:v','libx264','-threads','1','-c:a','aac','-shortest',str(video)],check=True)
     evidence=extract(video,tmp_path/'media',interval=.1,max_frames=20,decode_check=True,include_last_frame=True)
     evidence['transcript']=[{'id':'u0','start':0.,'end':1.,'text':'Synthetic ASR fixture.', 'timing':qwen_asr.TIMING}]
-    evidence['asr']={**qwen_asr.configuration(), 'protocol':qwen_asr.VERSION,
+    evidence['asr']={**qwen_asr.configuration(), 'alignment_identity':qwen_asr.alignment_identity(), 'protocol':qwen_asr.VERSION,
                      'alignment_bounds':qwen_asr.ALIGNMENT_BOUNDS, 'audio_sha256':evidence['audio_sha256']}
     save(tmp_path/'media/evidence.json',evidence)
     sample=tmp_path/'sample.json'

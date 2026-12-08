@@ -4,12 +4,25 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit, urlunsplit
 from urllib.request import Request, build_opener, ProxyHandler, urlopen
 from presentation_bench.common.data import digest
 from presentation_bench.common.media import sha256
 from presentation_bench.common.data import write_json
 from presentation_bench.common import contracts as oc
+
+
+CACHE_PROTOCOL = 'judge_request_v2_release_0.3.1'
+
+
+def normalized_endpoint(endpoint):
+    parts = urlsplit(endpoint)
+    host = (parts.hostname or '').lower()
+    if ':' in host: host = '['+host+']'
+    port = parts.port
+    if port and (parts.scheme.lower(), port) not in (('https',443),('http',80)):
+        host += ':'+str(port)
+    return urlunsplit((parts.scheme.lower(), host, parts.path.rstrip('/'), parts.query, ''))
 
 
 def verify_evidence(sample, evidence, base_dir):
@@ -75,17 +88,20 @@ class Recorder:
 
     def _send(self, name, body):
         vertex = urlparse(self.endpoint).hostname == 'aiplatform.googleapis.com'
-        fingerprint = digest({'endpoint': self.endpoint, 'body': body}) if vertex else digest(body)
+        identity = {'protocol':CACHE_PROTOCOL, 'endpoint':normalized_endpoint(self.endpoint),
+                    'model':self.model, 'body_sha256':digest(body),
+                    'language':os.environ.get('BENCH_ASR_LANGUAGE','zh')}
+        fingerprint = digest(identity)
         target = self.output/(name+'-'+fingerprint[:12]+'.json')
         if not target.exists() and self.cache and (self.cache/target.name).is_file():
             previous = self.cache/target.name
             saved = json.loads(previous.read_text())
-            if saved.get('request_sha256') != fingerprint:
+            if saved.get('request_sha256') != fingerprint or saved.get('identity') != identity:
                 raise ValueError('request cache fingerprint mismatch: '+name)
             write_json(target, {**saved, 'cache_source':{'path':str(previous), 'sha256':sha256(previous)}})
         if target.exists():
             saved = json.loads(target.read_text())
-            if saved['request_sha256'] != fingerprint:
+            if saved.get('request_sha256') != fingerprint or saved.get('identity') != identity:
                 raise ValueError('cached observation belongs to different input/prompt: '+name)
             raw = saved['response']
         else:
@@ -119,7 +135,7 @@ class Recorder:
                     print(f'{name}: transport retry {attempt+1}/{attempts-1}', flush=True)
                     time.sleep(3*(attempt+1))
             # No credentials, data URLs or input documents in the raw log.
-            write_json(target, {'request_sha256':fingerprint, 'model':self.model, 'endpoint':self.endpoint,
+            write_json(target, {'request_sha256':fingerprint, 'identity':identity, 'model':self.model, 'endpoint':self.endpoint,
                                 'prompt':body['messages'][0]['content'], 'response':raw})
         print('Completed '+name, flush=True)
         return raw

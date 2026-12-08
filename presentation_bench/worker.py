@@ -1,4 +1,4 @@
-"""Prepare video/audio and run content, pointing, visual-quality and lip-sync evaluation."""
+"""Prepare video/audio and run content, pointing, visual-quality and Jerk evaluation."""
 
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ STAGES = {
     'shared_content': ['visual_fact_accuracy', 'speech_fact_accuracy', 'speech_visual_alignment'],
     'pointing': ['pointing_accuracy_b', 'pointing_rate'],
     'avatar_quality': ['avatar_visual_quality'],
-    'lip_sync': ['lip_sync_quality'],
+    'jerk': ['jerk'],
 }
 DEFAULT_STAGES = list(STAGES)
 
@@ -118,7 +118,9 @@ def prepare_media(source, payload, folder):
                 max_frames=count, decode_check=True, frame_width=1280, include_last_frame=True)
         ep = folder/'media/evidence.json'
         evidence = load(ep)
-    if not current_evidence(evidence):
+    if payload.get('evidence') and not current_evidence(evidence,cfg['asr_model_path'],cfg.get('asr_language','zh')):
+        raise ValueError('supplied evidence alignment identity changed; prepare fresh evidence in a new run directory')
+    if not current_evidence(evidence,cfg['asr_model_path'],cfg.get('asr_language','zh')):
         evidence = transcribe_utterances(ep, cfg['asr_model_path'], cfg['asr_device'])
     verify_evidence(source, evidence, ep.parent)
     windows(evidence)
@@ -129,13 +131,22 @@ def run(_stage, payload, folder):
     folder = Path(folder)
     stage, cfg = payload['stage'], payload['settings']
     os.environ['BENCH_ASR_LANGUAGE'] = cfg.get('asr_language', 'zh')
+    if cfg.get('asr_model_path'):os.environ['BENCH_ASR_MODEL_PATH'] = cfg['asr_model_path']
     sample = bound_sample(payload['sample'])
+    retryable_failure=False
     if stage == 'media':
         return prepare_media(sample, payload, folder)
     out = folder/'evaluation'
     if stage == 'shared_content':
         from presentation_bench.content.evaluate import run as measure
-        return measure(sample, payload['evidence'], cfg['content_judge'], out)
+        content_judge = cfg['content_judge']
+        if content_judge.get('provider') == 'gemini':
+            key_env = content_judge.get('api_key_env', 'VERTEX_API_KEY')
+            if os.environ.get(key_env):
+                os.environ['VERTEX_API_KEY'] = os.environ[key_env]
+        else:
+            configure_judge(content_judge)
+        return measure(sample, payload['evidence'], content_judge, out)
     if stage == 'pointing':
         from presentation_bench.pointing.evaluate import run as measure
         from presentation_bench.common.data import write_json
@@ -152,19 +163,22 @@ def run(_stage, payload, folder):
         measure(sample['output']['video'], out, cfg['avatar_judge']['name'], cfg['avatar_judge']['base_url'],
                 sample_path=payload['sample'], workers=1)
         from presentation_bench.visual.evaluate import score_sample
-        metrics = {'avatar_visual_quality': score_sample(load(out/'sample.json'))}
+        quality_sample=load(out/'sample.json')
+        metrics = {'avatar_visual_quality': score_sample(quality_sample)}
+        retryable_failure=any(r.get('error') and r.get('observation') is None
+                              for r in quality_sample['observations'].get('avatar_visual_quality',[]))
         report = str(out/'report.html')
-    elif stage == 'lip_sync':
-        from presentation_bench.lip.evaluate import run as measure
-        settings = cfg['lip_sync']
-        measure(payload['sample'], out, repo=Path(settings['repo']), rules=settings['rules'],
-                device=settings['device'], mouth_python=Path(settings['mouth_python']),
-                face_model=Path(settings['face_model']), vad_model=Path(settings['vad_model']))
-        metrics = load(out/'metrics.json')['metrics']
-        report = str(out/'index.html')
+    elif stage == 'jerk':
+        from presentation_bench.motion.evaluate import run as measure
+        settings = cfg['pose']
+        metric = measure(payload['sample'], out, Path(settings['model_path']),
+                         settings['fps'], settings['min_visibility'])
+        metrics = {'jerk':metric}
+        report = str(out/'report.html')
     else:
         raise ValueError('unknown video batch stage: '+stage)
-    return {'metrics': {k: metrics[k] for k in STAGES[stage]}, 'report': report, 'mode': 'online'}
+    return {'metrics': {k: metrics[k] for k in STAGES[stage]}, 'report': report, 'mode': 'online',
+            'retryable_failure':retryable_failure}
 
 
 def main():

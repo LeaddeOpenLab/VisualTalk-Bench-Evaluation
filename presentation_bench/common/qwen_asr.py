@@ -24,7 +24,7 @@ MODEL = 'qwen3-asr-flash'
 ENDPOINT = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'
 DEFAULT_ALIGNER = MODELS/'speech_timestamp_prediction-v1-16k-offline'
 CACHE = RUNTIME_CACHE/'qwen_asr_flash'
-VERSION = 'qwen3_asr_flash_fa_zh_v1'
+VERSION = 'qwen3_asr_flash_fa_bilingual_v2'
 TIMING = 'qwen_asr_forced_aligned_sentence'
 ALIGNMENT_BOUNDS = 'fa_zh_audio_video_bounds_v1'
 
@@ -37,8 +37,8 @@ def aligner_path(path=None):
 
 def language():
     value = os.environ.get('BENCH_ASR_LANGUAGE', 'zh')
-    if value not in ('zh', 'en'):
-        raise ValueError('BENCH_ASR_LANGUAGE must be zh or en')
+    if value not in ('auto', 'zh', 'en'):
+        raise ValueError('BENCH_ASR_LANGUAGE must be auto, zh or en')
     return value
 
 
@@ -61,6 +61,8 @@ def request_transcript(wav):
         {'type': 'input_audio', 'input_audio': {'data':
             'data:audio/wav;base64,' + base64.b64encode(wav).decode()}}]}],
         'asr_options': {'language': language(), 'enable_itn': False}, 'stream': False}
+    if language() == 'auto':
+        body['asr_options'].pop('language')
     request = Request(ENDPOINT, data=json.dumps(body).encode(),
                       headers={'Authorization': 'Bearer '+key, 'Content-Type': 'application/json'})
     # DashScope is directly reachable; do not inherit the Gemini proxy route.
@@ -120,7 +122,7 @@ def transcribe_pcm(samples, rate=16000):
 
 
 @lru_cache(maxsize=2)
-def load_aligner(path, device):
+def load_aligner(path, device, asset_fingerprint):
     from funasr import AutoModel
     import torch
     if not (Path(path)/'model.pt').is_file():
@@ -174,8 +176,7 @@ def recognize(samples, rate=16000, model_path=None, device='cpu'):
         raise ValueError('Qwen-ASR transcript contains no spoken tokens')
     identity = {'protocol': VERSION, 'pcm_sha256': cloud['identity']['pcm_sha256'],
                 'text_sha256': cloud['text_sha256'], 'sample_rate': rate, 'device': device,
-                'files': {name: sha256(path/name) for name in
-                          ('model.pt', 'config.yaml', 'tokens.json', 'seg_dict', 'am.mvn')}}
+                'language': language(), 'files': alignment_identity(path)['files']}
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     folder = CACHE/'alignment'
     folder.mkdir(parents=True, exist_ok=True)
@@ -188,7 +189,7 @@ def recognize(samples, rate=16000, model_path=None, device='cpu'):
                 raise ValueError('Alignment cache identity changed')
             aligned = value['response']
         else:
-            aligner = load_aligner(str(path), device)
+            aligner = load_aligner(str(path), device, hashlib.sha256(json.dumps(identity['files'], sort_keys=True).encode()).hexdigest())
             aligned = aligner.generate(input=(np.asarray(samples, dtype=np.float32)/32768,
                                              ' '.join(tokens)), data_type=('sound', 'text'))[0]
             attach_timestamps(cloud['text'], aligned, len(samples)/rate)
@@ -196,7 +197,42 @@ def recognize(samples, rate=16000, model_path=None, device='cpu'):
     timed = attach_timestamps(cloud['text'], aligned, len(samples)/rate)
     return timed, {**cloud, 'alignment_response': aligned,
                    'alignment_model_path': str(path), 'alignment_model_sha256': identity['files']['model.pt'],
+                   'alignment_identity': alignment_identity(path),
                    'alignment_cache_path': str(target), 'alignment_cache_sha256': sha256(target)}
+
+
+def alignment_identity(path=None):
+    path = aligner_path(path)
+    return {'files': {name: sha256(path/name) for name in
+                     ('model.pt', 'config.yaml', 'tokens.json', 'seg_dict', 'am.mvn')}}
+
+
+def sentence_end(text, end):
+    """Recognize punctuation on original character offsets, without changing timing."""
+    prefix = text[:end].rstrip(' \t\r\n”’\"\'')
+    if not prefix:
+        return False
+    if prefix[-1] in '。！？!?':
+        return True
+    if prefix[-1] != '.':
+        return False
+    pos = len(prefix)-1
+    suffix = text[pos+1:]
+    if pos and text[pos-1].isdigit() and suffix[:1].isdigit():
+        return False
+    # Dotted abbreviations are tokenized into multiple aligned words. Do not
+    # split their interior dots, titles, initials or common inline abbreviations.
+    if suffix[:1].isalnum():
+        return False
+    token = re.search(r'([A-Za-z.]+)\.$', prefix)
+    word = token.group(1).lower() if token else ''
+    if word in {'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'vs', 'e.g', 'i.e', 'fig', 'no'}:
+        return False
+    if re.fullmatch(r'[A-Za-z]', word) or re.fullmatch(r'(?:[a-z]\.)+[a-z]', word):
+        return False
+    if word in {'etc', 'inc', 'ltd'} and suffix.lstrip()[:1].islower():
+        return False
+    return True
 
 
 def sentence_rows(response, samples, rate, media_duration=None):
@@ -205,10 +241,11 @@ def sentence_rows(response, samples, rate, media_duration=None):
     if not words or len(words) != len(times) or ''.join(words) != text:
         raise ValueError('Recognized text and forced alignment do not match')
     limit = min(len(samples), math.floor(media_duration*rate)) if media_duration is not None else len(samples)
-    rows, first = [], 0
+    rows, first, offset = [], 0, 0
     for i, word in enumerate(words):
         # Keep dependent clauses together; comma/semicolon are not sentence ends.
-        terminal = bool(re.search(r'[。！？!?][\s”’\"\']*$', word))
+        offset += len(word)
+        terminal = sentence_end(text, offset)
         if not terminal and i+1 < len(words):
             continue
         a = round(times[first][0]*rate/1000)

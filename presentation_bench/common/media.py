@@ -36,7 +36,17 @@ def probe(path):
     duration = float(video.get('duration', data.get('format', {}).get('duration', 0)))
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError('invalid video duration')
-    return {'duration': duration, 'width': int(video['width']), 'height': int(video['height']),
+    rotation = next((s['rotation'] for s in video.get('side_data_list',[]) if 'rotation' in s),
+                    video.get('tags',{}).get('rotate',0))
+    rotation = float(rotation) % 360
+    if not math.isfinite(rotation) or min(abs(rotation-a) for a in (0,90,180,270,360)) > .01:
+        raise ValueError('unsupported video rotation; expected 0/90/180/270 degrees')
+    rotation = round(rotation/90)*90 % 360
+    width,height = int(video['width']),int(video['height'])
+    display_width,display_height = (height,width) if rotation in (90,270) else (width,height)
+    return {'duration': duration, 'width': display_width, 'height': display_height,
+            'encoded_width':width, 'encoded_height':height, 'rotation_degrees':rotation,
+            'orientation':'ffmpeg_autorotate_display',
             'fps': video.get('avg_frame_rate'), 'audio_present': audio is not None,
             'audio_duration': float(audio['duration']) if audio and 'duration' in audio else None}
 

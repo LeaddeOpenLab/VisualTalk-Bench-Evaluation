@@ -1,65 +1,173 @@
-# VisualTalk-Bench Evaluation
+# VisualTalk-Bench
 
-Official evaluation code for **VisualTalk-Bench: Evaluating Question-Driven Avatar-Led Video Explanations**. This repository provides the evaluation pipeline; it does not include the Avatar-O generation agent or the full dataset.
-
-[Project page](https://leaddeopenlab.github.io/VisualTalk-Bench/) · [Paper](https://arxiv.org/abs/2611.25444) · [Website source](https://github.com/LeaddeOpenLab/VisualTalk-Bench) · [中文说明](README.zh-CN.md)
+[Project page](https://leaddeopenlab.github.io/VisualTalk-Bench/) · [Paper](https://arxiv.org/abs/2611.25444) · [Website source](https://github.com/LeaddeOpenLab/VisualTalk-Bench)
 
 
-Evaluate presentation videos using the supplied questions and standard answers. Results include seven metrics, coverage statistics and supporting evidence:
+[中文](README.zh-CN.md)
 
-| Evaluation          | Metrics                                                             | Implementation         |
-| ------------------- | ------------------------------------------------------------------- | ---------------------- |
-| Content             | Visual fact accuracy, speech fact accuracy, speech–visual alignment | `content/evaluate.py`  |
-| Pointing            | Pointing accuracy, pointing rate                                    | `pointing/evaluate.py` |
-| Visual quality      | Full-frame visual quality, reference-free v3                        | `visual/evaluate.py`   |
-| Lip synchronization | Speech-duration lip-sync quality                                    | `lip/evaluate.py`      |
+Install the evaluator, export the official tasks, generate videos with your own Agent, and evaluate them. Official-100 includes **100 requests, 140 scenes and 28 PDF/avatar assets**, already bundled in the repository, source release and wheel. No separate task download is needed.
 
-The evaluator saves input records and file hashes, decodes video/audio, transcribes and aligns speech, calculates the metrics and summarizes the results. Facts are extracted from speech and frames before being checked against the standard answer. Valid explanations beyond the reference are accepted. Unknown judgments and execution failures retain their reasons and coverage. Each metric is reported separately.
-
-## Included demo video
+## Demo video
 
 https://github.com/user-attachments/assets/3697f659-1868-449d-b3f4-195e85a7e4dc
 
-[Open video in browser](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4)
+[Play in browser](https://leaddeopenlab.github.io/VisualTalk-Bench/assets/videos/reference/education_zh/edu_math_011_q01__scene-01.mp4) · [Bundled example and provenance](examples/README.md)
 
-The playable example above is a [Chinese mathematics demo](examples/README.md) from the paper project page is bundled in `examples/media/`. The supplied `examples/videos.json` points to this video and includes an illustrative question and standard answer. After installation, the preparation and `--dry-run` commands below work with it without model-service calls. Computing actual scores requires the runtime services and assets described below.
+A selected reference scene from the project page is included for inspecting video format. For the current evaluation workflow, use the exported Official-100 tasks and the commands below.
 
-## Install and run
+## 1. Installation
 
-Linux, Python 3.10+, FFmpeg/ffprobe. See [runtime setup](docs/runtime.md) for services, credentials, alignment assets and SyncNet weights.
+Run these commands from the extracted source or repository root. Requires Linux, Python 3.10+ (tested with 3.11), and FFmpeg/ffprobe on PATH.
 
 ```bash
-python -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[media,asr,lip-sync]'
+python -m pip install -e '.[media,asr,pose]'
+ffmpeg -version
+ffprobe -version
 ```
 
-Edit `examples/videos.json` with your videos, questions and standard answers. Paths are relative to that manifest. Preparation configures the content judge; configure `judge` (pointing) and `avatar_judge` (visual quality) separately in the generated configuration.
+Configure API access and local models in section 5. For the offline test alone, `python -m pip install -e .` and FFmpeg/ffprobe suffice.
+
+## 2. Quick Test
 
 ```bash
-visualbench-prepare examples/videos.json --output results/inputs \
-  --judge-model YOUR_MODEL --judge-base-url http://127.0.0.1:8008/v1
-visualbench-evaluate --config results/inputs/config.json --output results/evaluation --dry-run
-visualbench-evaluate --config results/inputs/config.json --output results/evaluation --workers 1
-visualbench-evaluate --output results/evaluation --resume
+visualtalkbench smoke --output results/smoke
 ```
 
-`python -m presentation_bench` is equivalent to `visualbench-evaluate`. Select a subset through `stages` in the manifest. Dry-run checks input identity and video metadata. Run without `--dry-run` to run the evaluation. Resume requires unchanged code, inputs and configuration.
+Open `results/smoke/results/index.html`. This creates synthetic videos and dispatches all evaluation stages in **mock mode**, with no API calls or model downloads. Successful output contains `pipeline_test: passed` and `model_scoring_performed: false`; model scores are null. **This is a software test, not a real evaluation.** Use a new output directory if rerunning smoke.
 
-Open `results/evaluation/index.html`. The directory also contains `results.json`, `summary.json`, `scores.csv`, `model_scores.csv`, saved input records and logs. Each evaluation retains its observations and evidence reports. Aggregation balances repeats, scenes, questions and sources; incomplete observations are marked explicitly.
-
-## Code and tests
-
-Start with `batch.py` and `worker.py`, then `evaluate.py` in `content/`, `pointing/`, `visual/` and `lip/`. Shared I/O, media, ASR and model transport live in `common/`. Only the current workflow is included.
+## 3. Prepare Tasks
 
 ```bash
-python -m pip install -e '.[test]'
-python -m pytest -q
-python scripts/check_release.py
+visualtalkbench tasks export --suite official-100 --output tasks/
 ```
 
-Tests check scoring calculations, media processing and report generation. See the [test results](docs/validation.md).
+The command verifies the bundled dataset and writes:
 
-## License
+- `tasks/tasks.md`: readable questions, language, scene order and count, asset paths, and expected video paths.
+- `tasks/tasks.jsonl`: the same generation inputs in one record per request, ready for your Agent. Each scene has an `output_video` path.
 
-This project is licensed under the [Apache License 2.0](LICENSE). The SyncNet patch retains the [upstream license notice](patches/SYNCNET_LICENSE.md).
+The 100 requests comprise 20 finance requests with three scenes each, 40 Chinese education requests and 40 English education requests with one scene each. The export resolves the 16 PDF and 12 avatar assets to actual absolute paths on this machine. Keep the installed dataset in place; re-export on another machine. Export does not copy assets or include evaluation-only answers. Use a new export directory to avoid overwriting an existing export.
+
+## 4. Prepare Videos
+
+Give the exported questions and referenced assets to your own Agent. Generate one MP4 per scene, following each task's output language, scene count and order. Save videos under `outputs/my-agent/`, using each scene's `output_video` as the relative path:
+
+```text
+outputs/my-agent/
+└── cn_000002_1225067794/
+    └── q02/
+        ├── scene-01.mp4
+        ├── scene-02.mp4
+        └── scene-03.mp4
+```
+
+This is the first finance request; follow the export for the other 99 requests. The slash in `case_id` represents a directory separator. A complete run needs **140 videos per model/repeat**. The directory workflow represents one model and one repeat; its model ID defaults to the directory name (`my-agent`), with optional `--model-id NAME`.
+
+If your filenames are arbitrary, or you submit multiple models/repeats, use the existing [submission JSONL format](docs/usage.md#arbitrary-filenames-and-repeats). Writing a submission manually is optional.
+
+## 5. Configure and Run Evaluation
+
+For the first real evaluation, copy the configuration template:
+
+```bash
+cp config.example.yaml config.yaml
+```
+
+Open `config.yaml` and enter your service settings:
+
+```yaml
+asr:
+  api_key: "YOUR_ASR_API_KEY"
+
+judge:
+  name: "YOUR_MULTIMODAL_MODEL_ID"
+  base_url: "https://YOUR_PROVIDER/v1"
+  api_key: "YOUR_JUDGE_API_KEY"
+```
+
+Set `api_key` to your service credential, `name` to your multimodal judge model, and `base_url` to the service API root. Adjust local model paths, language, device and concurrency in the same `config.yaml` if needed. Content, pointing and visual-quality stages use the same judge by default. The local configuration is excluded from source releases.
+
+Download the two local models used during evaluation:
+
+```bash
+mkdir -p models
+python -m pip install modelscope
+python -c "from modelscope import snapshot_download; snapshot_download('iic/speech_timestamp_prediction-v1-16k-offline', local_dir='models/speech_timestamp_prediction-v1-16k-offline')"
+curl -fL 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' -o models/pose_landmarker_lite.task
+```
+
+If the models are already installed, set `asr.model_path` and `pose.model_path` in `config.yaml` to their locations.
+
+### First, try a real evaluation with one video
+
+Start with a **single-scene education task**, such as `edu_math_001/q01` (see `tasks/tasks.jsonl` for the prompt and avatar asset). Generate a **spoken** MP4 answering that task with your own Agent, then place it at the exported output path:
+
+```bash
+mkdir -p outputs/trial-agent/edu_math_001/q01
+cp /path/to/your-generated-video.mp4 outputs/trial-agent/edu_math_001/q01/scene-01.mp4
+
+visualtalkbench evaluate \
+  --suite official-100 \
+  --videos-dir outputs/trial-agent \
+  --output results/trial-agent \
+  --config config.yaml \
+  --allow-partial
+```
+
+This runs the **real ASR, judge and pose evaluation**, not the mock smoke test above. It requires the credentials and local models configured in this section. Open `results/trial-agent/index.html` and inspect `run_status.json` for failures. The other 139 scenes are marked missing, so **use this only to verify the real pipeline; do not treat its aggregate scores as a complete Official-100 result**. For another run, choose a new output directory, or use `--resume` if the inputs and settings are unchanged.
+
+### Evaluate all scenes
+
+With the 140 real scene videos prepared:
+
+```bash
+visualtalkbench evaluate \
+  --suite official-100 \
+  --videos-dir outputs/my-agent \
+  --config config.yaml \
+  --output results/my-agent
+```
+
+This reads `config.yaml`, scans videos, writes `results/my-agent/submission.jsonl`, validates the dataset and videos, then runs the existing five evaluation dimensions. No separate `validate` command is required. Unknown or duplicate MP4 paths are rejected rather than guessed. Missing scenes fail full evaluation; deliberate small trials can use `--allow-partial`, which retains missing scenes in the report.
+
+## 6. Results
+
+Open **`results/my-agent/index.html`** for the report and detailed evidence links.
+
+| File | Contents |
+| --- | --- |
+| `summary.json` | Request, domain and overall summaries, with completion coverage |
+| `scores.jsonl` | Per-scene/repeat metrics and statuses |
+| `submission.jsonl` | Automatically matched videos, when using `--videos-dir` |
+| `run_config.json` | Actual configuration and input/protocol identities |
+| `evaluation/` | Detailed engine reports, CSV, raw replies and execution attempts |
+
+Inspect completion coverage and failure statuses alongside scores; missing or not-applicable values are not zero. [Metric definitions](docs/metrics.md).
+
+One `evaluate` command automatically retries failed stages up to 3 additional times, reusing completed stages. Configure `runtime.stage_retries` in `config.yaml` (0 disables automatic retries). The default waits are 5, 10 and 20 seconds; attempts and final failure status are recorded in `run_status.json`. Persistent failures still produce a nonzero exit code. No manual `--resume` is needed for these automatic retries.
+
+To resume a process that was interrupted, or retry after the automatic retry limit is exhausted, keep the videos, configuration and output directory unchanged:
+
+```bash
+visualtalkbench evaluate \
+  --suite official-100 \
+  --videos-dir outputs/my-agent \
+  --output results/my-agent \
+  --config config.yaml \
+  --resume
+```
+
+Keep any original `--model-id`, `--language`, `--config` and `--allow-partial` options too. Changed videos, added scenes, settings or protocol require a new output directory. Prior attempts are retained.
+
+## 7. Additional Reference
+
+The steps above are sufficient to run the benchmark. For detailed options:
+
+- [Evaluation options and batch submissions](docs/usage.md)
+- [Configuration parameters and model setup](docs/configuration.md)
+- [Metric definitions and aggregation](docs/metrics.md)
+- [Official-100 data and output formats](docs/data-format.md)
+
+Code: [Apache-2.0](LICENSE). Source PDFs and avatar images retain their original rights.

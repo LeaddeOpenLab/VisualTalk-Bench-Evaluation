@@ -44,14 +44,17 @@ def observe(unit, client, folder, max_frames, validator):
                   frames[start+max_frames]['time'] if start+max_frames<len(frames) else unit['end']]
         identity = {'version':VERSION, 'frames':fs, 'window':window,
                     'model':client.model, 'endpoint':client.endpoint, 'prompt':VISUAL_PROMPT}
+        from presentation_bench.common.judge import CACHE_PROTOCOL, normalized_endpoint
+        from presentation_bench.common.qwen_asr import language
+        identity.update(endpoint=normalized_endpoint(client.endpoint),cache_protocol=CACHE_PROTOCOL,language=language())
         fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         path = Path(folder)/'visual_batches'/(name+'.json')
         cached = load(path) if path.exists() else {}
-        if cached.get('status')=='complete' and cached.get('fingerprint')==fingerprint:
+        if cached.get('status')=='complete' and cached.get('fingerprint')==fingerprint and cached.get('identity')==identity:
             batches.append(cached)
             continue
         batch = {'id':name, 'window':window, 'frame_ids':[f['id'] for f in fs],
-                 'status':'failed', 'fingerprint':fingerprint}
+                 'status':'failed', 'fingerprint':fingerprint, 'identity':identity}
         try:
             content = [{'type':'text', 'text':json.dumps({'window':window,
                 'parent_speech_window':[unit['start'],unit['end']], 'pictures':[{'time':f['time']} for f in fs]})}]
@@ -79,7 +82,7 @@ def observe(unit, client, folder, max_frames, validator):
             seen[key]['frames'] = list(dict.fromkeys(seen[key]['frames']+batch['frame_ids']))
     payload = {'current_speech':unit['text'], 'preceding_speech':unit['preceding_speech'],
                'silent':unit['silent'], 'start':unit['start'], 'end':unit['end'],
-               'visual_batches':[{k:v for k,v in b.items() if k not in ('fingerprint','frame_ids')} for b in batches]}
+               'visual_batches':[{k:v for k,v in b.items() if k not in ('fingerprint','frame_ids','identity')} for b in batches]}
     speech_complete = False
     error = None
     try:

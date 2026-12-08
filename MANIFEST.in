@@ -1,9 +1,10 @@
-include README.md README.zh-CN.md LICENSE .env.example
+include README.md README.zh-CN.md LICENSE config.example.yaml
 recursive-include docs *.md *.json
-recursive-include examples *.md *.json *.jsonl *.csv
+recursive-include examples *.json *.jsonl *.csv *.yaml *.md *.pdf *.png
+recursive-include benchmark *.json *.jsonl *.yaml *.md
+recursive-include benchmark/v1/official-100/assets *.pdf *.png
 recursive-include tests *.py
 recursive-include scripts *.py
-recursive-include patches *.patch *.md
 global-exclude __pycache__ *.py[cod]
 
 

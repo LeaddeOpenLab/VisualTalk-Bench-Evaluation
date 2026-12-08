@@ -1,0 +1,56 @@
+{
+  "schema_version": "visualtalkbench_dataset_v1",
+  "suite": "example",
+  "dataset_version": "1.0.0",
+  "counts": {
+    "requests": 3,
+    "scenes": 5,
+    "domains": {
+      "finance": 1,
+      "education_zh": 1,
+      "education_en": 1
+    }
+  },
+  "files": {
+    "cases.jsonl": "0a125b85a5d269381bbfec66f5f34359f885a5c76d30da9c3b035fa355ed4911",
+    "oracles.jsonl": "3179cc8699c422da0528bea2c933641116a6f9af1f01b7b6bf9ae7075454cdef",
+    "protocol.yaml": "2eda8407d6505f4e71842e00a0b7ba5fd475b5990e86545749abd3b594848075"
+  },
+  "assets": [
+    {
+      "asset_id": "sha256:45fb87ee5ef3306011f736778b4e57b5c8aa6ef60df610024d362846cadf1bd4",
+      "path": "assets/45fb87ee5ef3306011f736778b4e57b5c8aa6ef60df610024d362846cadf1bd4.pdf",
+      "sha256": "45fb87ee5ef3306011f736778b4e57b5c8aa6ef60df610024d362846cadf1bd4",
+      "size_bytes": 936420,
+      "kind": "source_pdf",
+      "urls": []
+    },
+    {
+      "asset_id": "sha256:575aae07f1791f621279fb37c918c5d1a546bfcbcc34cf3be1c323cf3c907f3a",
+      "path": "assets/575aae07f1791f621279fb37c918c5d1a546bfcbcc34cf3be1c323cf3c907f3a.png",
+      "sha256": "575aae07f1791f621279fb37c918c5d1a546bfcbcc34cf3be1c323cf3c907f3a",
+      "size_bytes": 191511,
+      "kind": "avatar_reference",
+      "urls": []
+    },
+    {
+      "asset_id": "sha256:7a4a7ba5fd20a78d1e9ce6fdd093047adc4bdb18b25130ca282ebf60617a4ddd",
+      "path": "assets/7a4a7ba5fd20a78d1e9ce6fdd093047adc4bdb18b25130ca282ebf60617a4ddd.png",
+      "sha256": "7a4a7ba5fd20a78d1e9ce6fdd093047adc4bdb18b25130ca282ebf60617a4ddd",
+      "size_bytes": 238244,
+      "kind": "avatar_reference",
+      "urls": []
+    }
+  ],
+  "provenance": {
+    "parent_suite": "official-100",
+    "parent_manifest_sha256": "29ea48611120eb79b3266a9e9181717b1008670994e5be41d8be545da4277a7c",
+    "selection": "first actual request in each domain; demonstration only"
+  },
+  "release_notes": [
+    "Independent answers are model-reviewed, not human-verified.",
+    "Original source PDFs and prepared avatar images retain their original rights.",
+    "No public hosting URL has been assigned; local asset archive is supplied.",
+    "Scene titles are projected from frozen generation materials; no narration, target boxes or judge labels are generation inputs."
+  ]
+}

@@ -12,7 +12,7 @@ from presentation_bench.common.data import result
 from presentation_bench.content import facts as fact_correctness
 
 
-STANDARD_ANSWER_VERSION = 'scene_standard_answer_2fps_v1'
+STANDARD_ANSWER_VERSION = 'scene_standard_answer_2fps_v2_speech_without_frames'
 
 
 def sample_2fps(evidence, base):
@@ -100,6 +100,8 @@ def run(sample, evidence_path, settings, output):
     shared.run_video(row, evidence=evidence)
     observation = load(folder/'result.json')
     return {'metrics': score_summary(observation['summary'], settings, reference),
+            'retryable_failure':any(r['status'] in ('failed','partial') for r in observation['observations']) or
+                                any(f['status']=='failed' for f in observation['facts']),
             'report': str(folder/'index.html'), 'mode': 'online'}
 
 

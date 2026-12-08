@@ -14,7 +14,7 @@ from presentation_bench.worker import STAGES
 LABELS = {'speech_visual_alignment':'语音画面一致性',
           'visual_fact_accuracy':'画面事实正确率', 'speech_fact_accuracy':'语音事实正确率',
           'pointing_accuracy_b':'指向准确率', 'pointing_rate':'指示动作率',
-          'avatar_visual_quality':'整帧视觉质量', 'lip_sync_quality':'口型同步'}
+          'avatar_visual_quality':'整帧视觉质量', 'jerk':'动作平滑度 Jerk ↓'}
 
 
 def summarize(reports, cfg):
@@ -23,14 +23,10 @@ def summarize(reports, cfg):
     scenes = {}
     for row in cfg['videos']:
         scene = row.get('scene_id', '')
-        scenes.setdefault((row['source_id'], row['question_id']), set()).add(scene)
-        key = (row['source_id'], row['question_id'], scene)
+        model = row['model_id']
+        scenes.setdefault((model, row['source_id'], row['question_id']), set()).add(scene)
+        key = (model, row['source_id'], row['question_id'], scene)
         repeats[key] = max(repeats.get(key, 1), row['repeat_id'])
-    expected = {(d['id'], q['id'], s, r) for d in cfg['sources'] for q in d['questions']
-                for s in scenes.get((d['id'], q['id']), {''})
-                for r in range(1, repeats.get((d['id'], q['id'], s), 1)+1)}
-    if cfg.get('cohort_scope') == 'selected_videos':
-        expected = {(r['source_id'], r['question_id'], r.get('scene_id', ''), r['repeat_id']) for r in cfg['videos']}
     incompatible, errors = set(), []
     for name in names:
         values = [dict(sample_id=r['id'], metrics={name:r['metrics'][name]}) for r in reports]
@@ -45,6 +41,12 @@ def summarize(reports, cfg):
             incompatible.add(name); errors.append(name+': '+str(exc))
     output = {}
     for model in sorted({r['model_id'] for r in reports}):
+        expected = {(d['id'], q['id'], s, r) for d in cfg['sources'] for q in d['questions']
+                    for s in scenes.get((model, d['id'], q['id']), {''})
+                    for r in range(1, repeats.get((model, d['id'], q['id'], s), 1)+1)}
+        if cfg.get('cohort_scope') == 'selected_videos':
+            expected = {(r['source_id'], r['question_id'], r.get('scene_id', ''), r['repeat_id'])
+                        for r in cfg['videos'] if r['model_id'] == model}
         selected = [r for r in reports if r['model_id'] == model]
         output[model] = {}
         for name in names:
@@ -105,14 +107,16 @@ def write_reports(out, data):
     with (out/'scores.csv').open('w', newline='') as stream:
         writer = csv.writer(stream)
         writer.writerow(['model_id','source_id','question_id','repeat_id','metric','value','unit','status','coverage','reason',
-                         'unknown_rate','known_segments','unknown_segments','not_pointing_segments','scene_id'])
+                         'unknown_rate','known_segments','unknown_segments','not_pointing_segments','scene_id','observed_value','valid_windows','total_windows',
+                         'language','mediapipe_version','pose_model_sha256'])
         for row in data['reports']:
             for name,m in row['metrics'].items():
                 d = m['details']; coverage = d.get('duration_coverage', d.get('coverage', d.get('window_coverage')))
                 writer.writerow([row['model_id'],row['source_id'],row['question_id'],row['repeat_id'],name,
                                  m['value'],m['unit'],m['status'],coverage,m.get('reason'),
                                  d.get('unknown_rate'),d.get('known_segments'),d.get('counts',{}).get('unknown'),
-                                 d.get('counts',{}).get('not_pointing'),row.get('scene_id','')])
+                                 d.get('counts',{}).get('not_pointing'),row.get('scene_id',''),d.get('observed_value'),d.get('valid_windows'),d.get('total_windows'),
+                                 row.get('language'),d.get('mediapipe_version'),d.get('model_sha256')])
     with (out/'model_scores.csv').open('w', newline='') as stream:
         writer = csv.writer(stream)
         writer.writerow(['model_id','metric','value','observed_macro_mean','unit','scored_cases','expected_cases','complete_cases','partial_cases',
@@ -146,6 +150,8 @@ def write_reports(out, data):
             d = m['details']; coverage = d.get('duration_coverage', d.get('coverage', d.get('window_coverage')))
             bounds = d.get('score_bounds', d.get('bounds'))
             diagnostic = ('覆盖率 '+f'{coverage:.1%}' if isinstance(coverage,(int,float)) else '')
+            if name == 'jerk':
+                diagnostic += '；局部观察值 '+display(d.get('observed_value'),m['unit'])+' '+m['unit']+'；越低越平滑'
             if name in ('visual_fact_accuracy', 'speech_fact_accuracy'):
                 diagnostic += '；基准：独立题目标准答案'
                 if 'category_counts' in d:
@@ -173,6 +179,7 @@ def write_reports(out, data):
                   if video and Path(video).exists() else '<p>无已完成的视频，已记录生成状态。</p>')
         scene_title = ' / '+row['scene_id'] if row.get('scene_id') else ''
         title = f'{row["model_id"]} / {row["source_id"]} / {row["question_id"]}{scene_title} / 第{row["repeat_id"]}次'
+        if row.get('language'):title += ' / '+row['language']
         log_links = [link(out/'videos'/row['id']/stage/'state.json', stage+' 状态/日志位置') for stage in row['stages']]
         cards.append(f'<section><h2>{esc(title)}</h2>{player}<table><tr><th>指标</th><th>分数</th><th>覆盖和原因</th><th>证据</th></tr>'
                      +''.join(scores)+'</table><p>'+' · '.join(x for x in log_links if x)+'</p></section>')
