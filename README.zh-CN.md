@@ -2,8 +2,11 @@
 
 [Project page](https://leaddeopenlab.github.io/VisualTalk-Bench/) · [Paper](https://arxiv.org/abs/2611.25444) · [Website source](https://github.com/LeaddeOpenLab/VisualTalk-Bench)
 
-
 [English](README.md)
+
+**VisualTalk-Bench** 是由 Leadde AI 联合清华大学、中国科学技术大学提出的、面向用户问题驱动的 Avatar 视频讲解评测基准。它关注人物能否准确讲解信息，并在正确的时刻指向对应的视觉内容，覆盖金融报告讲解、中文教育和英文教育三类场景。
+
+基准从**内容事实正确性、声画一致性、人物与内容的指向交互、视觉质量和运动平滑度**五个维度开展评测，分别报告七项指标。本仓库提供评测流程、Official-100 任务与素材、任务导出工具及附带证据的结果报告，便于研究者评测自己的模型或 Agent 生成的视频。
 
 安装评测程序，导出官方任务，用自己的 Agent 生成视频，再执行评测。Official-100 包含 **100 道任务、140 个场景及 28 个 PDF/形象素材**，已随仓库、源码包和 wheel 提供，无需额外下载任务数据。
 
